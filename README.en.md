@@ -8,6 +8,7 @@ A lean personal harness for consistent planning, implementation, review, and rel
 - Eight skills: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, and `/frontend-design`
 - Three safety hooks: destructive-command blocking, secret-file write protection, and blocking PR body writes without pr-explain
 - A conservative installer that links the canonical files globally and backs up only recognized legacy copies
+- Orca PR reviewer rules: [orca/pr-reviewer/](orca/pr-reviewer/) (dynamic-scaling four-lens review and Korean CodeRabbit report template)
 
 There is no lifecycle hook loop, disk retry counter, external phase runner, agent announcement hook, or automatic post-edit lint. `/orchestrator` owns review retries inside the conversation.
 

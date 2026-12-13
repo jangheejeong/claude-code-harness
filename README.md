@@ -8,6 +8,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 - 스킬 8개: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, `/frontend-design`
 - 안전 훅 3개: 파괴적 명령 차단, 비밀 파일 쓰기 차단, pr-explain 없이 PR 본문 쓰기 차단
 - 설치기: 정본을 전역 Claude 설정에 심볼릭 링크하고, 확인된 과거 복제본만 백업 후 정리
+- Orca PR 리뷰봇 규칙: [orca/pr-reviewer/](orca/pr-reviewer/) (동적 스케일링 4관점 리뷰·CodeRabbit 한국어 보고 템플릿)
 
 수명주기 훅 루프, 디스크 재시도 카운터, 외부 phase runner, 에이전트 호출 알림, 편집 후 자동 lint는 사용하지 않습니다. 재시도가 필요하면 `/orchestrator`가 대화 안에서만 조율합니다.
 
