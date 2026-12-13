@@ -4,6 +4,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 BLOCK="$ROOT/.claude/hooks/block-destructive.sh"
 SECRETS="$ROOT/.claude/hooks/protect-secrets.sh"
+PR_EXPLAIN="$ROOT/.claude/hooks/require-pr-explain.sh"
 passed=0
 failed=0
 
@@ -44,6 +45,34 @@ check "env template" 0 "$SECRETS" '{"tool_input":{"file_path":"/tmp/.env.example
 check "credential docs" 0 "$SECRETS" '{"tool_input":{"file_path":"/tmp/credentials.md"}}'
 check "source token name" 0 "$SECRETS" '{"tool_input":{"file_path":"/tmp/token_service.py"}}'
 check "ordinary source" 0 "$SECRETS" '{"tool_input":{"file_path":"/tmp/service.py"}}'
+
+TMP=$(mktemp -d)
+trap 'rm -r "$TMP"' EXIT
+printf '%s\n' '{"type":"user","message":"hi"}' > "$TMP/without.jsonl"
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"pr-explain"}}]}}' > "$TMP/with.jsonl"
+pr_payload() {  # $1 command, $2 transcript
+  printf '{"tool_input":{"command":%s},"transcript_path":"%s"}' "$(printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')" "$2"
+}
+
+check "pr create without pr-explain" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --title x --body-file b.md' "$TMP/without.jsonl")"
+check "pr new alias without pr-explain" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr new --title x --body-file b.md' "$TMP/without.jsonl")"
+check "pr edit body-file without pr-explain" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr edit 12 --body-file b.md' "$TMP/without.jsonl")"
+check "pr edit after push" 2 "$PR_EXPLAIN" "$(pr_payload 'git push origin x && gh pr edit 3 -F b.md' "$TMP/without.jsonl")"
+check "pr create with pr-explain" 0 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --title x --body-file b.md' "$TMP/with.jsonl")"
+check "pr create help" 0 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --help' "$TMP/without.jsonl")"
+check "pr edit title only" 0 "$PR_EXPLAIN" "$(pr_payload 'gh pr edit 12 --title "use -b flag"' "$TMP/without.jsonl")"
+check "commit message mentions pr create" 0 "$PR_EXPLAIN" "$(pr_payload 'git commit -m "docs: gh pr create usage"' "$TMP/without.jsonl")"
+check "pr view" 0 "$PR_EXPLAIN" "$(pr_payload 'gh pr view 12 --json body' "$TMP/without.jsonl")"
+check "rtk prefix" 2 "$PR_EXPLAIN" "$(pr_payload 'rtk gh pr create --fill' "$TMP/without.jsonl")"
+check "absolute gh path" 2 "$PR_EXPLAIN" "$(pr_payload '/opt/homebrew/bin/gh pr create --fill' "$TMP/without.jsonl")"
+check "command builtin prefix" 2 "$PR_EXPLAIN" "$(pr_payload 'command gh pr create --fill' "$TMP/without.jsonl")"
+check "env var prefix" 2 "$PR_EXPLAIN" "$(pr_payload 'GH_REPO=o/r gh pr create --fill' "$TMP/without.jsonl")"
+check "line continuation body" 2 "$PR_EXPLAIN" "$(pr_payload $'gh pr edit 12 --title x \\\n  --body-file b.md' "$TMP/without.jsonl")"
+check "heredoc body mentions -h" 2 "$PR_EXPLAIN" "$(pr_payload $'gh pr create --body-file - <<EOF\nCLI 에 -h 옵션 추가\nEOF' "$TMP/without.jsonl")"
+check "quoted title mentions -h" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --title "fix -h flag" --body-file b.md' "$TMP/without.jsonl")"
+check "help on another command" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --body-file b.md && ls -h' "$TMP/without.jsonl")"
+check "semicolon inside quoted title" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr edit 12 --title "a;b" --body-file f' "$TMP/without.jsonl")"
+check "pr-explain invalid input fails open" 0 "$PR_EXPLAIN" 'not-json'
 
 printf '%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]

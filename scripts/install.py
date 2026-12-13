@@ -24,7 +24,7 @@ SKILLS = (
     "pr-explain",
     "frontend-design",
 )
-SAFETY_HOOKS = ("block-destructive", "protect-secrets")
+SAFETY_HOOKS = ("block-destructive", "protect-secrets", "require-pr-explain")
 RETIRED_HOOKS = (
     "announce-agent",
     "post-edit-lint",
@@ -186,6 +186,17 @@ def rendered_settings(
                             "type": "command",
                             "command": shlex.join(
                                 [str(safety_paths["protect-secrets"])]
+                            ),
+                        }
+                    ],
+                },
+                {
+                    "matcher": "Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": shlex.join(
+                                [str(safety_paths["require-pr-explain"])]
                             ),
                         }
                     ],
