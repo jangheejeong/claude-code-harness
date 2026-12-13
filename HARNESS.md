@@ -22,7 +22,7 @@ planner가 코드와 요구사항을 읽고 `Plans.md`에 작은 Phase와 검증
 
 ### `/work`
 
-coder가 승인된 Phase 하나만 구현하고 관련 테스트를 실행합니다. 로그가 길거나 별도의 검증 관점이 필요한 경우에만 tester를 호출합니다. coder와 tester는 커밋이나 푸시를 하지 않습니다.
+coder가 승인된 Phase 하나만 구현하고 관련 테스트를 실행합니다. 테스트가 통과하면 같은 coder가 이번 Phase에서 바뀐 코드에 한해 `refactoring-patterns`로 한 번 정리합니다. 사소한 diff와 리뷰 수정 회차에는 건너뜁니다. 로그가 길거나 별도의 검증 관점이 필요한 경우에만 tester를 호출합니다. coder와 tester는 커밋이나 푸시를 하지 않습니다.
 
 ### `/review`
 
@@ -37,7 +37,7 @@ reviewer가 다음 네 관점을 한 번에 확인합니다.
 
 ### `/release`
 
-사용자가 명시적으로 요청한 경우에만 documenter, 커밋, 푸시, PR 준비를 수행합니다. 리뷰를 우회하거나 자동으로 머지하지 않습니다.
+사용자가 명시적으로 요청한 경우에만 documenter, 커밋, 푸시, PR 준비를 수행합니다. PR 본문은 `pr-explain`으로 작성합니다. 리뷰를 우회하거나 자동으로 머지하지 않습니다.
 
 ---
 
@@ -75,10 +75,11 @@ Stop 훅으로 정상 종료를 막거나 오케스트레이터를 다시 실행
 
 ## 안전 훅
 
-기본 설정에는 두 개의 `PreToolUse` 훅만 있습니다.
+기본 설정에는 세 개의 `PreToolUse` 훅만 있습니다.
 
 - `block-destructive.sh`: 광범위한 삭제와 강제 Git 작업을 차단합니다.
 - `protect-secrets.sh`: `.env`, 개인키, credentials 같은 비밀 파일 쓰기를 차단합니다.
+- `require-pr-explain.sh`: 같은 세션에서 `pr-explain` 스킬을 실행하지 않았으면 `gh pr create`/`gh pr new`와 본문을 바꾸는 `gh pr edit`를 차단합니다. `gh api`로 본문을 바꾸는 경우는 보지 않습니다.
 
 안전 훅은 보조 가드입니다. Claude Code의 권한 설정과 저장소 규칙을 대신하지 않습니다. 여러 설정 계층의 훅은 함께 실행될 수 있으므로 프로젝트 설정이 전역 훅을 자동 대체한다고 가정하지 마세요.
 

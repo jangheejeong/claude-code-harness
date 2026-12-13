@@ -6,7 +6,7 @@ A lean personal harness for consistent planning, implementation, review, and rel
 
 - Six agents: `explorer`, `planner`, `coder`, `tester`, `reviewer`, and `documenter`
 - Eight skills: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, and `/frontend-design`
-- Two safety hooks: destructive-command blocking and secret-file write protection
+- Three safety hooks: destructive-command blocking, secret-file write protection, and blocking PR body writes without pr-explain
 - A conservative installer that links the canonical files globally and backs up only recognized legacy copies
 
 There is no lifecycle hook loop, disk retry counter, external phase runner, agent announcement hook, or automatic post-edit lint. `/orchestrator` owns review retries inside the conversation.
