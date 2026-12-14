@@ -142,5 +142,35 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual(report.call_args[0][0]["reason"], "already_watching")
 
 
+class SecondRoundTests(unittest.TestCase):
+    def test_dismissed_review_wakes_up(self):
+        review = {"kind": "review", "id": 1, "author": "bot", "version": "t1", "state": "APPROVED"}
+        before = snapshot(events={"review:1": review})
+        after = snapshot(events={"review:1": dict(review, state="DISMISSED")})
+        self.assertEqual(pr_wait.describe_change(before, after)["reason"], "activity")
+
+    def test_merged_pr_skips_the_other_calls(self):
+        pull = {"head": {"sha": "abc"}, "state": "closed", "merged": True}
+        with mock.patch.object(pr_wait, "gh_json", return_value=pull) as gh:
+            self.assertEqual(pr_wait.take_snapshot("o/r", 1, {})["state"], "merged")
+        self.assertEqual(gh.call_count, 1)
+
+    def test_gh_error_report_has_exit_code_and_first_stderr_line(self):
+        error = pr_wait.subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 404: Not Found\nmore")
+        self.assertEqual(
+            pr_wait.error_report(error),
+            {"reason": "error", "detail": "CalledProcessError", "returncode": 1, "stderr": "HTTP 404: Not Found"},
+        )
+
+    def test_one_failed_poll_then_recovery_does_not_end_the_wait(self):
+        polls = [snapshot(), pr_wait.subprocess.SubprocessError(), snapshot(),
+                 pr_wait.subprocess.SubprocessError(), snapshot(state="merged")]
+        with mock.patch.object(pr_wait, "take_snapshot", side_effect=polls), \
+                mock.patch.object(pr_wait.time, "sleep"), \
+                mock.patch.object(pr_wait, "report") as report:
+            self.assertEqual(pr_wait.watch("o/r", 1, 1, 1.0, {}), 0)
+        self.assertEqual(report.call_args[0][0]["reason"], "merged")
+
+
 if __name__ == "__main__":
     unittest.main()
