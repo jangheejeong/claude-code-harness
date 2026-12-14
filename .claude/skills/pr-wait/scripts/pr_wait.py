@@ -12,6 +12,7 @@ Exit codes: 0 change found, 2 GitHub kept failing, 3 already watching this PR.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -51,6 +52,8 @@ def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
         ("review", "repos/{}/pulls/{}/reviews".format(repo, pr)),
     ):
         for item in gh_json(path, env):
+            if kind == "review" and item.get("state") == "PENDING":
+                continue  # an unsubmitted draft review of the token owner
             key = "{}:{}".format(kind, item["id"])
             events[key] = {
                 "kind": kind,
@@ -91,7 +94,9 @@ def describe_change(before: Dict[str, object], after: Dict[str, object]) -> Opti
         for key, event in after["events"].items()
         if before["events"].get(key, {}).get("version") != event["version"]
     ]
-    new_failures = sorted(set(after["failed_checks"]) - set(before["failed_checks"]))
+    # A new head reruns the checks, so a check failing again under the same name is new.
+    known_failures = set(before["failed_checks"]) if after["head"] == before["head"] else set()
+    new_failures = sorted(set(after["failed_checks"]) - known_failures)
     if not new_events and not new_failures:
         return None
     return {"reason": "activity", "events": new_events, "failed_checks": new_failures}
@@ -104,12 +109,13 @@ def claim_lock(repo: str, pr: int) -> Optional[Path]:
     to accept here."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     lock = STATE_DIR / "{}__{}.pid".format(repo.replace("/", "__"), pr)
-    if lock.exists():
-        try:
-            os.kill(int(lock.read_text().strip()), 0)
+    try:
+        pid = int(lock.read_text().strip())
+        if pid > 0:
+            os.kill(pid, 0)
             return None
-        except (ValueError, ProcessLookupError, PermissionError):
-            pass
+    except (FileNotFoundError, ValueError, ProcessLookupError, PermissionError):
+        pass
     lock.write_text(str(os.getpid()))
     return lock
 
@@ -118,12 +124,16 @@ def gh_env(gh_user: Optional[str]) -> Dict[str, str]:
     """Environment for `gh`, switched to another logged-in account when asked."""
     env = dict(os.environ)
     if gh_user:
-        env["GH_TOKEN"] = subprocess.run(
+        token = subprocess.run(
             ["gh", "auth", "token", "-u", gh_user],
             check=True,
             capture_output=True,
             text=True,
+            timeout=30,
         ).stdout.strip()
+        if not token:
+            raise OSError("empty gh token")
+        env["GH_TOKEN"] = token
     return env
 
 
@@ -174,6 +184,13 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--max-hours", type=float, default=24.0)
     parser.add_argument("--gh-user", help="logged-in gh account to use for this repo")
     args = parser.parse_args(argv)
+    if args.pr < 1 or args.interval < 1 or args.max_hours <= 0:
+        parser.error("--pr and --interval must be >= 1 and --max-hours > 0")
+    parts = args.repo.split("/")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo) or any(
+        part in (".", "..") for part in parts
+    ):
+        parser.error("--repo must be owner/name")
 
     lock = claim_lock(args.repo, args.pr)
     if lock is None:

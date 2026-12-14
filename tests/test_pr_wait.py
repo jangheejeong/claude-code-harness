@@ -95,5 +95,52 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(report.call_args[0][0]["reason"], "activity")
 
 
+class ReviewFixTests(unittest.TestCase):
+    def test_same_check_failing_on_a_new_head_wakes_up(self):
+        before = snapshot(failed=["test"])
+        after = dict(snapshot(failed=["test"]), head="def")
+        self.assertEqual(pr_wait.describe_change(before, after)["failed_checks"], ["test"])
+
+    def test_pending_review_draft_is_ignored(self):
+        def fake_gh(path, env):
+            if path.endswith("/pulls/1"):
+                return {"head": {"sha": "abc"}, "state": "open", "merged": False}
+            if path.endswith("/reviews"):
+                return [{"id": 9, "state": "PENDING", "user": {"login": "me"}}]
+            if path.endswith("/check-runs"):
+                return {"check_runs": []}
+            if path.endswith("/status"):
+                return {"statuses": []}
+            return []
+
+        with mock.patch.object(pr_wait, "gh_json", side_effect=fake_gh):
+            self.assertEqual(pr_wait.take_snapshot("o/r", 1, {})["events"], {})
+
+    def test_broken_lock_file_does_not_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(pr_wait, "STATE_DIR", Path(tmp)):
+                (Path(tmp) / "o__r__1.pid").write_text("0")
+                self.assertIsNotNone(pr_wait.claim_lock("o/r", 1))
+
+    def test_bad_arguments_are_refused(self):
+        for argv in (["--repo", "o/r", "--pr", "1", "--interval", "0"], ["--repo", "../x", "--pr", "1"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr"), \
+                    tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(pr_wait, "STATE_DIR", Path(tmp)), \
+                    mock.patch.object(pr_wait, "gh_json") as gh:
+                with self.assertRaises(SystemExit) as raised:
+                    pr_wait.main(argv)
+                self.assertEqual(raised.exception.code, 2)
+                gh.assert_not_called()
+
+    def test_already_watching_exits_3(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(pr_wait, "STATE_DIR", Path(tmp)), \
+                    mock.patch.object(pr_wait, "report") as report:
+                pr_wait.claim_lock("o/r", 1)
+                self.assertEqual(pr_wait.main(["--repo", "o/r", "--pr", "1"]), 3)
+        self.assertEqual(report.call_args[0][0]["reason"], "already_watching")
+
+
 if __name__ == "__main__":
     unittest.main()
