@@ -7,7 +7,7 @@ description: Coordinate a non-trivial coding task from approved requirements thr
 
 Use the lightest path that fits the change. Keep small work in the main conversation; use agents only for bounded work that benefits from isolated context.
 
-1. Confirm an approved `Plans.md` or run `/plan`; never begin substantive code from unsettled requirements.
+1. Confirm an approved `Plans.md` or run `/plan`; never begin substantive code from unsettled requirements. When the change alters a runtime flow, make sure a confirmed `sequence-brief` artifact exists before code; reuse it as is and skip it for review-fix rounds.
 2. Give one phase to `coder`. Reuse that coder for fixes instead of making a new agent reread the same context.
 3. Use `tester` only when behavior, risk, or missing coverage warrants an independent pass.
 4. Ask one `reviewer` to perform the four-lens read-only review. Direct `/review` is one pass.

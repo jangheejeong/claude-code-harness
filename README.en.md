@@ -5,7 +5,7 @@ A lean personal harness for consistent planning, implementation, review, and rel
 ## What it contains
 
 - Six agents: `explorer`, `planner`, `coder`, `tester`, `reviewer`, and `documenter`
-- Eight skills: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, and `/frontend-design`
+- Ten skills: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, `/sequence-brief`, `/pr-wait`, and `/frontend-design`
 - Three safety hooks: destructive-command blocking, secret-file write protection, and blocking PR body writes without pr-explain
 - A conservative installer that links the canonical files globally and backs up only recognized legacy copies
 
@@ -16,7 +16,7 @@ There is no lifecycle hook loop, disk retry counter, external phase runner, agen
 Let the main agent handle small edits directly. For non-trivial or risky changes, use:
 
 ```text
-/plan → /work → /review → /release
+(/sequence-brief when a flow changes) → /plan → /work → /review → /release
 ```
 
 - `/plan` records scope and acceptance criteria in `Plans.md`.
@@ -25,6 +25,8 @@ Let the main agent handle small edits directly. For non-trivial or risky changes
 - `/release` prepares documentation, commits, pushes, or a PR only when explicitly invoked.
 - `/orchestrator` coordinates the full flow and at most three review attempts, including the first review.
 - `/pr-explain` builds a read-only guide that helps a human reviewer read a PR; `/review` still owns the verdict.
+- `/sequence-brief` publishes a private sequence-diagram artifact (current flow, fixed flow, work plan) before work starts, then gets it reviewed and confirmed.
+- `/pr-wait` starts a background script after this session opens a PR; it checks GitHub every 5 minutes until merge or close, spends no model tokens while quiet, and wakes the session only for new reviews or failed checks.
 - `/frontend-design` gives design guidance for new or reshaped UI (adapted from anthropics/skills, Apache-2.0).
 
 Automation stops when a finding repeats unchanged, the verdict is unclear, or the third review is not approved.
