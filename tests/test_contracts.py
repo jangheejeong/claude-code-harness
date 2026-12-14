@@ -22,6 +22,7 @@ SKILLS = (
     "orchestrator",
     "pr-explain",
     "sequence-brief",
+    "pr-wait",
     "frontend-design",
 )
 

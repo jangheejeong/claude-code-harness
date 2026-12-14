@@ -5,7 +5,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 ## 구성
 
 - 에이전트 6개: `explorer`, `planner`, `coder`, `tester`, `reviewer`, `documenter`
-- 스킬 9개: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, `/sequence-brief`, `/frontend-design`
+- 스킬 10개: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, `/sequence-brief`, `/pr-wait`, `/frontend-design`
 - 안전 훅 3개: 파괴적 명령 차단, 비밀 파일 쓰기 차단, pr-explain 없이 PR 본문 쓰기 차단
 - 설치기: 정본을 전역 Claude 설정에 심볼릭 링크하고, 확인된 과거 복제본만 백업 후 정리
 
@@ -26,6 +26,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 - `/orchestrator`: 비단순 작업의 전체 흐름과 수정·재리뷰를 조율합니다. 최초 리뷰를 포함해 최대 3회만 수행합니다.
 - `/pr-explain`: 사람 리뷰어가 PR을 빨리 읽도록 읽기 전용 안내서를 만듭니다. 승인 판정은 `/review`가 맡습니다.
 - `/sequence-brief`: 작업을 시작하기 전에 지금 흐름·고친 뒤 흐름·작업 계획을 시퀀스 그림 아티팩트로 만들고, 리뷰 에이전트 검토와 사용자 확인을 받은 뒤 작업합니다.
+- `/pr-wait`: 세션에서 PR 을 만들면 머지·닫힘까지 5분마다 GitHub 을 확인하는 백그라운드 스크립트를 띄웁니다. 조용할 때는 모델을 부르지 않아 토큰이 들지 않고, 새 리뷰·실패한 검사가 생길 때만 세션을 깨워 대응합니다.
 - `/frontend-design`: 새 화면이나 화면 개편에서 뻔한 기본값을 피하는 디자인 지침입니다(anthropics/skills, Apache-2.0).
 
 같은 지적이 반복되거나, 결과가 불명확하거나, 세 번째 리뷰에서도 승인되지 않으면 자동 진행을 멈추고 사용자에게 보고합니다.
