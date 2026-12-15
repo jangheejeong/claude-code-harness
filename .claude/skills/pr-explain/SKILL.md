@@ -16,6 +16,7 @@ Produce a low-cognitive-load Korean explanation for a human reviewer without mod
    - CodeRabbit 워크스루와 같은 모양: Walkthrough → 마이그레이션(있음/없음 항상 명시, diff 경로로 판정) → Changes(같은 목적의 파일을 묶은 `묶음 / 파일 | 요약` 표, 요약은 diff 에서 실제로 바뀐 함수·필드·오류 코드로) → Sequence Diagram(s)(설명의 중심, 바뀐 흐름 전부, `autonumber`, 신규·변경 단계는 `rect` 강조, participant 는 실제 리소스(서비스·외부 시스템·DB·사람)를 영문으로, 파일·함수 금지) → Estimated code review effort → 봐 주셨으면 하는 곳(최대 3) → 배포 → 머지 전 손으로 확인할 것.
    - Plain, short Korean sentences. Facts only, checked against the diff.
    - Walkthrough 는 업무 상황(누가 무엇을 하면 어떤 시스템이 무엇을 하는지) → 문제 → 변경 순서로 쓴다. 코드·로그 속 용어(예: "배달", "임계")를 직역해 옮기지 말고 실제 동작으로 풀어 쓴다. 그림의 화살표 메시지·`alt` 조건도 같다(DB 상태값·SQL 용어 금지).
+   - 그림은 상황이 생기는 앞 단계부터 그린다. 갈래마다 뒤에 두 단계 이상이 이어지면 갈래마다 그림을 나눈다. 서비스 사이 식별자를 언제 발급하고 언제 실어 보내는지, 결과 상태가 무엇인지 적는다.
    - 그림 강조색은 반투명 `rgba(66, 133, 244, 0.15)` 만 쓴다(다크 모드에서도 글자가 보이게).
 4. Output:
    - Default: return the explanation as Markdown in the conversation (here `path:line` references are fine).
