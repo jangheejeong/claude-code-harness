@@ -74,6 +74,9 @@ check "help on another command" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --bo
 check "semicolon inside quoted title" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr edit 12 --title "a;b" --body-file f' "$TMP/without.jsonl")"
 check "ordinary command fast-path" 0 "$PR_EXPLAIN" "$(pr_payload 'python3 -m unittest discover -s tests' "$TMP/without.jsonl")"
 check "block-destructive ordinary command fast-path" 0 "$BLOCK" '{"tool_input":{"command":"python3 -m unittest discover -s tests"}}'
+check "unicode escaped rm blocked" 2 "$BLOCK" '{"tool_input":{"command":"\u0072\u006d -rf /"}}'
+check "unicode escaped git force push blocked" 2 "$BLOCK" '{"tool_input":{"command":"\u0067\u0069\u0074 push --force origin main"}}'
+check "unicode escaped gh pr create blocked" 2 "$PR_EXPLAIN" '{"tool_input":{"command":"\u0067\u0068 pr create --title x --body y"},"transcript_path":"'"$TMP/without.jsonl"'"}'
 check "pr-explain invalid input fails open" 0 "$PR_EXPLAIN" 'not-json'
 
 printf '%s passed, %s failed\n' "$passed" "$failed"

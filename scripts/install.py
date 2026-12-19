@@ -70,41 +70,62 @@ def known_file(
     return digest(path) in allowed
 
 
+def _is_bytecode_cache(rel_parts: Tuple[str, ...]) -> bool:
+    return "__pycache__" in rel_parts or (
+        bool(rel_parts) and rel_parts[-1].endswith((".pyc", ".pyo"))
+    )
+
+
+def _skill_tree_files(directory: Path) -> Optional[List[str]]:
+    if not directory.is_dir() or directory.is_symlink():
+        return None
+    files: List[str] = []
+    for entry in directory.rglob("*"):
+        if entry.is_symlink():
+            return None
+        rel_parts = entry.relative_to(directory).parts
+        if _is_bytecode_cache(rel_parts):
+            continue
+        if entry.is_dir():
+            has_non_cache_child = any(
+                not _is_bytecode_cache(child.relative_to(directory).parts)
+                for child in entry.rglob("*")
+            )
+            if not has_non_cache_child:
+                return None
+            continue
+        if not entry.is_file():
+            return None
+        files.append("/".join(rel_parts))
+    return sorted(files)
+
+
 def known_skill_dir(
     path: Path,
     name: str,
     source: Path,
     manifest: Dict[str, List[str]],
 ) -> bool:
-    if not path.is_dir() or path.is_symlink():
+    installed_files = _skill_tree_files(path)
+    source_files = _skill_tree_files(source)
+    if installed_files is None or source_files is None:
         return False
-    skill_file = path / "SKILL.md"
-    if not skill_file.is_file() or skill_file.is_symlink():
+    if "SKILL.md" not in installed_files:
         return False
-    for entry in path.rglob("*"):
-        if entry.is_symlink():
-            return False
-        if entry.is_dir():
-            if not any(entry.iterdir()):
-                return False
-            continue
-        if not entry.is_file():
-            return False
-        rel = entry.relative_to(path).as_posix()
+    all_legacy = True
+    for rel in installed_files:
+        manifest_key = "skills/{}/{}".format(name, rel)
         candidate_source = source / rel
         known_source = (
             candidate_source
             if candidate_source.is_file() and not candidate_source.is_symlink()
             else None
         )
-        if not known_file(
-            entry,
-            "skills/{}/{}".format(name, rel),
-            known_source,
-            manifest,
-        ):
+        if not known_file(path / rel, manifest_key, known_source, manifest):
             return False
-    return True
+        if not known_file(path / rel, manifest_key, None, manifest):
+            all_legacy = False
+    return installed_files == source_files or all_legacy
 
 
 def managed_destination(

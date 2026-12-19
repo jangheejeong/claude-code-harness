@@ -33,7 +33,7 @@ def frontmatter(path):
     header = source.split("---", 2)[1]
     return {
         key: value.strip().strip('"')
-        for key, value in re.findall(r"^([A-Za-z-]+):\s*(.+)$", header, re.M)
+        for key, value in re.findall(r"^([A-Za-z-]+):[ \t]*(.*)$", header, re.M)
     }
 
 

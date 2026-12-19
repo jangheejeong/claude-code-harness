@@ -16,9 +16,9 @@ if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
   echo "[block-destructive] WARNING: jq and python3 both missing — destructive-command guard is DISABLED" >&2
   exit 0
 fi
-# Fast path: skip JSON parsing subprocesses when no guarded keyword appears.
+# Fast path: skip JSON parsing subprocesses when no guarded keyword or JSON unicode escape appears.
 case "$INPUT" in
-  *rm*|*git*|*dd*) ;;
+  *\\u*|*\\U*|*rm*|*git*|*dd*) ;;
   *) exit 0 ;;
 esac
 

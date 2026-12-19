@@ -180,6 +180,9 @@ class InstallTests(unittest.TestCase):
     def test_multi_file_skill_duplicate_is_backed_up_and_unmanaged_extra_is_refused(self):
         workspace_skill = self.workspace / ".claude/skills/pr-wait"
         shutil.copytree(ROOT / ".claude/skills/pr-wait", workspace_skill)
+        pycache = workspace_skill / "scripts/__pycache__"
+        pycache.mkdir(parents=True)
+        (pycache / "pr_wait.cpython-311.pyc").write_bytes(b"bytecode")
 
         result = self.install()
 
@@ -194,6 +197,18 @@ class InstallTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.install(workspace=False)
         self.assertTrue((global_skill / "custom-note.txt").exists())
+
+        partial = Path(self.temporary.name) / "partial-pr-wait"
+        partial.mkdir(parents=True)
+        shutil.copy2(ROOT / ".claude/skills/pr-wait/SKILL.md", partial / "SKILL.md")
+        self.assertFalse(
+            installer().known_skill_dir(
+                partial,
+                "pr-wait",
+                ROOT / ".claude/skills/pr-wait",
+                {},
+            )
+        )
 
     def test_retired_hook_registration_is_removed_but_custom_hook_is_kept(self):
         self.global_root.mkdir(parents=True)
