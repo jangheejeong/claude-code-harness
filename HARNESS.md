@@ -94,7 +94,7 @@ Stop 훅으로 정상 종료를 막거나 오케스트레이터를 다시 실행
 정본 저장소에서 설치기를 실행합니다.
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
+python3 scripts/install.py --workspace /path/to/your/workspace
 ```
 
 설치기는 전역 에이전트·스킬·안전 훅을 이 저장소의 심볼릭 링크로 맞춥니다. 해시가 확인된 과거 복제본과 루프 상태만 백업 후 제거하고, 사용자 파일이나 프로젝트 전용 스킬은 건드리지 않습니다. workspace 로컬 설정에서는 퇴역한 하네스 훅과 공유 설정의 완전 중복 훅만 제거하고 권한·MCP·사용자 훅은 보존합니다.
@@ -104,7 +104,7 @@ python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
 실행 전에 변경 범위를 보려면 다음 명령을 사용합니다.
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum --dry-run
+python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
 백업은 설치기가 출력한 디렉터리에 남으므로 문제가 있으면 원본을 확인해 복구할 수 있습니다.

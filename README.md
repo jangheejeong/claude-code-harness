@@ -48,7 +48,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 ```bash
 git clone https://github.com/jangheejeong/claude-code-harness.git
 cd claude-code-harness
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
+python3 scripts/install.py --workspace /path/to/your/workspace
 ```
 
 설치기는 다음 원칙을 지킵니다.
@@ -63,7 +63,7 @@ python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
 변경 내용을 먼저 확인하려면 `--dry-run`을 사용하세요.
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum --dry-run
+python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
 ## 검증

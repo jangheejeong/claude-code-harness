@@ -48,7 +48,7 @@ Opus is reserved for high-consequence judgment, Sonnet handles implementation an
 ```bash
 git clone https://github.com/jangheejeong/claude-code-harness.git
 cd claude-code-harness
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
+python3 scripts/install.py --workspace /path/to/your/workspace
 ```
 
 The installer creates repository-backed global links, preserves unmanaged files and settings, backs up only known legacy copies, and removes retired harness hook registrations, `HARNESS_RUN_PHASE`, and the experimental Agent Teams value previously enabled by this harness. In workspace-local settings, it removes only retired harness hooks and exact duplicates of shared hooks while preserving permissions, MCP servers, and custom hooks. It never closes running sessions or deletes session history; configuration changes are most reliable in a new session.
@@ -56,7 +56,7 @@ The installer creates repository-backed global links, preserves unmanaged files 
 Preview changes first with:
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum --dry-run
+python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
 ## Verify
