@@ -59,6 +59,8 @@ Preview changes first with:
 python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
+On a clean machine that does not need legacy cleanup, you can install via the native plugin marketplace instead (use either `install.py` or the plugin, not both, to avoid duplicate hook execution): `claude plugin marketplace add jangheejeong/claude-code-harness && claude plugin install code-harness@jangheejeong-harness`
+
 ## Verify
 
 ```bash

@@ -1,0 +1,64 @@
+{
+  "name": "code-harness",
+  "displayName": "Code Harness",
+  "version": "2.2.0",
+  "description": "Plan -> Work -> Review -> Release harness with six specialized subagents, ten skills, and three safety hooks.",
+  "author": {
+    "name": "jangheejeong",
+    "url": "https://github.com/jangheejeong"
+  },
+  "homepage": "https://github.com/jangheejeong/claude-code-harness",
+  "repository": "https://github.com/jangheejeong/claude-code-harness",
+  "license": "MIT",
+  "keywords": [
+    "harness",
+    "workflow",
+    "code-review",
+    "python",
+    "django",
+    "fastapi",
+    "airflow"
+  ],
+  "skills": [
+    "./.claude/skills"
+  ],
+  "agents": [
+    "./.claude/agents/coder.md",
+    "./.claude/agents/documenter.md",
+    "./.claude/agents/explorer.md",
+    "./.claude/agents/planner.md",
+    "./.claude/agents/reviewer.md",
+    "./.claude/agents/tester.md"
+  ],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/.claude/hooks/block-destructive.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/.claude/hooks/protect-secrets.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/.claude/hooks/require-pr-explain.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

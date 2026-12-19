@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -144,6 +145,53 @@ class ContractTests(unittest.TestCase):
         english_readme = (ROOT / "README.en.md").read_text()
         self.assertIn("New main sessions | Sonnet | high", english_readme)
         self.assertIn("experimental Agent Teams value", english_readme)
+
+    def test_plugin_manifests_match_active_assets(self):
+        plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
+        marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
+
+        for ident in (plugin["name"], marketplace["name"]):
+            for reserved_word in ("claude", "anthropic", "anthropics"):
+                self.assertNotIn(reserved_word, ident.lower().split("-"))
+
+        entries = marketplace["plugins"]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["name"], plugin["name"])
+        self.assertEqual(entries[0]["source"], "./")
+        self.assertIn("version", plugin)
+        self.assertNotIn("version", entries[0])
+
+        expected_agents = sorted(
+            "./.claude/agents/{}.md".format(name) for name in AGENTS
+        )
+        self.assertEqual(sorted(plugin["agents"]), expected_agents)
+        for rel_agent in plugin["agents"]:
+            self.assertTrue((ROOT / rel_agent).is_file())
+
+        self.assertEqual(plugin["skills"], ["./.claude/skills"])
+        discovered_skills = sorted(
+            path.parent.name
+            for path in (ROOT / ".claude/skills").glob("*/SKILL.md")
+        )
+        self.assertEqual(discovered_skills, sorted(SKILLS))
+
+        hook_commands = [
+            handler["command"]
+            for entry in plugin["hooks"]["PreToolUse"]
+            for handler in entry["hooks"]
+        ]
+        self.assertEqual(
+            hook_commands,
+            [
+                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/block-destructive.sh',
+                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/protect-secrets.sh',
+                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/require-pr-explain.sh',
+            ],
+        )
+        for hook_name in ("block-destructive", "protect-secrets", "require-pr-explain"):
+            hook_file = ROOT / ".claude/hooks/{}.sh".format(hook_name)
+            self.assertTrue(hook_file.is_file())
+            self.assertTrue(os.access(str(hook_file), os.X_OK))
 
 
 if __name__ == "__main__":

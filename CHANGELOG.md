@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20
+
+- 저장소 로컬 `.claude/settings.json`과 계약 테스트를 3개 안전 훅(`block-destructive`, `protect-secrets`, `require-pr-explain`) 기준으로 일치시키고, Bash 훅에 무관한 명령 빠른 탈출(fast-path)을 추가했습니다.
+- `scripts/install.py`가 하위 디렉터리·참조 파일을 가진 다중 파일 스킬(`pr-wait`, `pr-explain`, `sequence-brief`, `frontend-design`) 복제본도 안전하게 식별·백업하도록 확장했습니다.
+- 6개 서브에이전트에 `disallowedTools`(중첩 `Agent` 호출 차단 및 읽기 전용 에이전트의 `Edit`/`Write` 차단)와 `explorer`의 `omitClaudeMd: true`를 적용하고, `pr-wait` 스크립트 경로를 `${CLAUDE_SKILL_DIR}` 기반으로 전환했습니다.
+- 네이티브 플러그인 설치를 지원하는 `.claude-plugin/plugin.json` 및 `.claude-plugin/marketplace.json`을 추가했습니다.
+
 ## 2026-11-23
 
 - Antigravity용 하네스(agy-code-harness)에서 `pr-explain`, `frontend-design` 스킬을 가져왔습니다. PR 안내서는 대화에 Markdown으로 돌려주고, GitHub 댓글은 초안만 만듭니다.
