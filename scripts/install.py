@@ -78,17 +78,33 @@ def known_skill_dir(
 ) -> bool:
     if not path.is_dir() or path.is_symlink():
         return False
-    children = list(path.iterdir())
     skill_file = path / "SKILL.md"
-    return (
-        children == [skill_file]
-        and known_file(
-            skill_file,
-            "skills/{}/SKILL.md".format(name),
-            source / "SKILL.md",
-            manifest,
+    if not skill_file.is_file() or skill_file.is_symlink():
+        return False
+    for entry in path.rglob("*"):
+        if entry.is_symlink():
+            return False
+        if entry.is_dir():
+            if not any(entry.iterdir()):
+                return False
+            continue
+        if not entry.is_file():
+            return False
+        rel = entry.relative_to(path).as_posix()
+        candidate_source = source / rel
+        known_source = (
+            candidate_source
+            if candidate_source.is_file() and not candidate_source.is_symlink()
+            else None
         )
-    )
+        if not known_file(
+            entry,
+            "skills/{}/{}".format(name, rel),
+            known_source,
+            manifest,
+        ):
+            return False
+    return True
 
 
 def managed_destination(

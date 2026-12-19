@@ -72,6 +72,8 @@ check "heredoc body mentions -h" 2 "$PR_EXPLAIN" "$(pr_payload $'gh pr create --
 check "quoted title mentions -h" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --title "fix -h flag" --body-file b.md' "$TMP/without.jsonl")"
 check "help on another command" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr create --body-file b.md && ls -h' "$TMP/without.jsonl")"
 check "semicolon inside quoted title" 2 "$PR_EXPLAIN" "$(pr_payload 'gh pr edit 12 --title "a;b" --body-file f' "$TMP/without.jsonl")"
+check "ordinary command fast-path" 0 "$PR_EXPLAIN" "$(pr_payload 'python3 -m unittest discover -s tests' "$TMP/without.jsonl")"
+check "block-destructive ordinary command fast-path" 0 "$BLOCK" '{"tool_input":{"command":"python3 -m unittest discover -s tests"}}'
 check "pr-explain invalid input fails open" 0 "$PR_EXPLAIN" 'not-json'
 
 printf '%s passed, %s failed\n' "$passed" "$failed"

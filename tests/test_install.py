@@ -177,6 +177,24 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(len(result["backups"]), 4)
         self.assertTrue(all(Path(path).exists() for path in result["backups"]))
 
+    def test_multi_file_skill_duplicate_is_backed_up_and_unmanaged_extra_is_refused(self):
+        workspace_skill = self.workspace / ".claude/skills/pr-wait"
+        shutil.copytree(ROOT / ".claude/skills/pr-wait", workspace_skill)
+
+        result = self.install()
+
+        self.assertFalse(workspace_skill.exists())
+        self.assertEqual(result["managed_duplicates_removed"], 1)
+
+        global_skill = self.global_root / "skills/pr-wait"
+        global_skill.unlink()
+        shutil.copytree(ROOT / ".claude/skills/pr-wait", global_skill)
+        (global_skill / "custom-note.txt").write_text("user customization")
+
+        with self.assertRaises(ValueError):
+            self.install(workspace=False)
+        self.assertTrue((global_skill / "custom-note.txt").exists())
+
     def test_retired_hook_registration_is_removed_but_custom_hook_is_kept(self):
         self.global_root.mkdir(parents=True)
         hooks_dir = self.global_root / "hooks"

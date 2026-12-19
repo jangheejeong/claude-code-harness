@@ -43,10 +43,17 @@ else:
   fi
 }
 
-if ! CMD=$(read_field command); then
+if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
   echo "[require-pr-explain] WARNING: jq and python3 both missing — pr-explain guard is DISABLED" >&2
   exit 0
 fi
+# 빠른 탈출: gh 가 아예 없는 일반 명령에서는 jq/python3/perl 프로세스를 띄우지 않는다.
+case "$INPUT" in
+  *gh*) ;;
+  *) exit 0 ;;
+esac
+
+CMD=$(read_field command) || CMD=""
 [ -z "$CMD" ] && exit 0
 TRANSCRIPT=$(read_field transcript) || TRANSCRIPT=""
 

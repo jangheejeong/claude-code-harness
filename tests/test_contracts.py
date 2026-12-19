@@ -68,7 +68,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("Only `/orchestrator`", review)
         self.assertIn("at most three total attempts", orchestrator)
 
-    def test_only_two_safety_hooks_remain(self):
+    def test_three_safety_hooks_remain(self):
         settings = json.loads((ROOT / ".claude/settings.json").read_text())
         self.assertEqual(set(settings["hooks"]), {"PreToolUse"})
         commands = [
@@ -81,6 +81,7 @@ class ContractTests(unittest.TestCase):
             [
                 '"$CLAUDE_PROJECT_DIR"/.claude/hooks/block-destructive.sh',
                 '"$CLAUDE_PROJECT_DIR"/.claude/hooks/protect-secrets.sh',
+                '"$CLAUDE_PROJECT_DIR"/.claude/hooks/require-pr-explain.sh',
             ],
         )
         for path in (
