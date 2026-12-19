@@ -2,6 +2,7 @@
 name: planner
 description: Turns approved requirements into measurable, phased acceptance criteria before substantive implementation. Use for features, refactors, and non-trivial fixes; do not use for a small direct edit or review-only request.
 tools: Read, Grep, Glob
+disallowedTools: Edit, Write, NotebookEdit, Bash, Agent
 model: opus
 effort: high
 ---

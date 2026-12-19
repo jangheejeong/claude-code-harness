@@ -32,7 +32,7 @@ def frontmatter(path):
     header = source.split("---", 2)[1]
     return {
         key: value.strip().strip('"')
-        for key, value in re.findall(r"^([a-z-]+):\s*(.+)$", header, re.M)
+        for key, value in re.findall(r"^([A-Za-z-]+):\s*(.+)$", header, re.M)
     }
 
 
@@ -42,6 +42,26 @@ class ContractTests(unittest.TestCase):
             with self.subTest(agent=name):
                 metadata = frontmatter(ROOT / ".claude/agents" / "{}.md".format(name))
                 self.assertEqual((metadata["model"], metadata["effort"]), expected)
+                disallowed = {
+                    tool.strip()
+                    for tool in metadata.get("disallowedTools", "").split(",")
+                    if tool.strip()
+                }
+                self.assertIn("Agent", disallowed)
+                self.assertNotIn("skills", metadata)
+        for read_only in ("explorer", "planner", "reviewer"):
+            with self.subTest(read_only=read_only):
+                disallowed = {
+                    tool.strip()
+                    for tool in frontmatter(
+                        ROOT / ".claude/agents" / "{}.md".format(read_only)
+                    )["disallowedTools"].split(",")
+                }
+                self.assertTrue({"Edit", "Write"}.issubset(disallowed))
+        self.assertEqual(
+            frontmatter(ROOT / ".claude/agents/explorer.md").get("omitClaudeMd"),
+            "true",
+        )
 
     def test_skills_have_clear_trigger_boundaries(self):
         for name in SKILLS:

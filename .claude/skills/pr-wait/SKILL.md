@@ -8,7 +8,7 @@ description: Keep answering reviews on a pull request this session opened, until
 Watch one PR at a time per session; never spend a model turn while nothing happens.
 
 1. Right after the PR is created (or handed over), start the watcher with the Bash tool and `run_in_background: true`:
-   `python3 ~/.claude/skills/pr-wait/scripts/pr_wait.py --repo <owner/name> --pr <n> [--gh-user <account>]`
+   `python3 "${CLAUDE_SKILL_DIR}/scripts/pr_wait.py" --repo <owner/name> --pr <n> [--gh-user <account>]`
    - It polls every 300 seconds with `gh api`, prints nothing while the PR is quiet, and exits with one JSON line when something changes. The harness wakes the session when it exits, so do not poll its output, sleep, or schedule wakeups.
    - Pass `--gh-user` when the repository needs a non-default `gh` account. The script never prints the token.
    - Tell the user in one line that the watcher started for that PR and stops at merge or close.

@@ -26,7 +26,7 @@ planner가 코드와 요구사항을 읽고 `Plans.md`에 작은 Phase와 검증
 
 ### `/work`
 
-coder가 승인된 Phase 하나만 구현하고 관련 테스트를 실행합니다. 테스트가 통과하면 같은 coder가 이번 Phase에서 바뀐 코드에 한해 `refactoring-patterns`로 한 번 정리합니다. 사소한 diff와 리뷰 수정 회차에는 건너뜁니다. 로그가 길거나 별도의 검증 관점이 필요한 경우에만 tester를 호출합니다. coder와 tester는 커밋이나 푸시를 하지 않습니다.
+coder가 승인된 Phase 하나만 구현하고 관련 테스트를 실행합니다. 테스트가 통과하면 같은 coder가 이번 Phase에서 바뀐 코드에 한해 리팩터링 패스(`refactoring-patterns`가 설치돼 있으면 활용하고, 없으면 SLAP·내려가기 규칙으로 직접 정리)를 한 번 수행합니다. 사소한 diff와 리뷰 수정 회차에는 건너뜁니다. 로그가 길거나 별도의 검증 관점이 필요한 경우에만 tester를 호출합니다. coder와 tester는 커밋이나 푸시를 하지 않습니다.
 
 ### `/review`
 
