@@ -110,22 +110,13 @@ def known_skill_dir(
     source_files = _skill_tree_files(source)
     if installed_files is None or source_files is None:
         return False
-    if "SKILL.md" not in installed_files:
+    if "SKILL.md" not in source_files or installed_files != source_files:
         return False
-    all_legacy = True
     for rel in installed_files:
         manifest_key = "skills/{}/{}".format(name, rel)
-        candidate_source = source / rel
-        known_source = (
-            candidate_source
-            if candidate_source.is_file() and not candidate_source.is_symlink()
-            else None
-        )
-        if not known_file(path / rel, manifest_key, known_source, manifest):
+        if not known_file(path / rel, manifest_key, source / rel, manifest):
             return False
-        if not known_file(path / rel, manifest_key, None, manifest):
-            all_legacy = False
-    return installed_files == source_files or all_legacy
+    return True
 
 
 def managed_destination(

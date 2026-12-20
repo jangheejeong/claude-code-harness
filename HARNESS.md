@@ -83,7 +83,7 @@ Stop 훅으로 정상 종료를 막거나 오케스트레이터를 다시 실행
 
 - `block-destructive.sh`: 광범위한 삭제와 강제 Git 작업을 차단합니다.
 - `protect-secrets.sh`: `.env`, 개인키, credentials 같은 비밀 파일 쓰기를 차단합니다.
-- `require-pr-explain.sh`: 같은 세션에서 `pr-explain` 스킬을 실행하지 않았으면 `gh pr create`/`gh pr new`와 본문을 바꾸는 `gh pr edit`를 차단합니다. `gh api`로 본문을 바꾸는 경우는 보지 않습니다.
+- `require-pr-explain.sh`: 같은 세션에서 `pr-explain`(플러그인 설치 시 `code-harness:pr-explain`) 스킬을 실행하지 않았으면 `gh pr create`/`gh pr new`와 본문을 바꾸는 `gh pr edit`를 차단합니다. `gh api`로 본문을 바꾸는 경우는 보지 않습니다.
 
 안전 훅은 보조 가드입니다. Claude Code의 권한 설정과 저장소 규칙을 대신하지 않습니다. 여러 설정 계층의 훅은 함께 실행될 수 있으므로 프로젝트 설정이 전역 훅을 자동 대체한다고 가정하지 마세요.
 
@@ -108,6 +108,12 @@ python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
 백업은 설치기가 출력한 디렉터리에 남으므로 문제가 있으면 원본을 확인해 복구할 수 있습니다.
+
+레거시 정리가 필요 없는 새 환경에서는 네이티브 플러그인으로 설치할 수도 있습니다. 훅 중복 실행을 막기 위해 `install.py`와 플러그인 설치 중 하나만 사용하며, 플러그인으로만 설치한 경우 스킬은 `/code-harness:plan`, `/code-harness:review`처럼 `/code-harness:<skill>` 네임스페이스로 호출합니다.
+
+```bash
+claude plugin marketplace add jangheejeong/claude-code-harness && claude plugin install code-harness@jangheejeong-harness
+```
 
 ---
 

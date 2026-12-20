@@ -48,7 +48,7 @@ class ContractTests(unittest.TestCase):
                     for tool in metadata.get("disallowedTools", "").split(",")
                     if tool.strip()
                 }
-                self.assertIn("Agent", disallowed)
+                self.assertTrue({"Agent", "NotebookEdit"}.issubset(disallowed))
                 self.assertNotIn("skills", metadata)
         for read_only in ("explorer", "planner", "reviewer"):
             with self.subTest(read_only=read_only):

@@ -2,7 +2,7 @@
 name: coder
 description: Implements one approved plan phase with a small diff and focused tests. Use after requirements are settled; do not use for planning, broad redesign, review-only work, or release actions.
 tools: Read, Edit, Write, Grep, Glob, Bash
-disallowedTools: Agent
+disallowedTools: NotebookEdit, Agent
 model: sonnet
 effort: high
 ---

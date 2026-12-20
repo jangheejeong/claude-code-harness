@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import importlib.util
 import json
@@ -181,7 +182,7 @@ class InstallTests(unittest.TestCase):
         workspace_skill = self.workspace / ".claude/skills/pr-wait"
         shutil.copytree(ROOT / ".claude/skills/pr-wait", workspace_skill)
         pycache = workspace_skill / "scripts/__pycache__"
-        pycache.mkdir(parents=True)
+        pycache.mkdir(parents=True, exist_ok=True)
         (pycache / "pr_wait.cpython-311.pyc").write_bytes(b"bytecode")
 
         result = self.install()
@@ -208,6 +209,91 @@ class InstallTests(unittest.TestCase):
                 ROOT / ".claude/skills/pr-wait",
                 {},
             )
+        )
+
+    def test_skill_dir_rejects_empty_subdirs_symlinks_and_partial_legacy_copies(self):
+        module = installer()
+        pr_wait_source = ROOT / ".claude/skills/pr-wait"
+        manifest = module.load_manifest(ROOT)
+
+        empty_subdir = Path(self.temporary.name) / "empty-subdir-skill"
+        shutil.copytree(pr_wait_source, empty_subdir)
+        (empty_subdir / "empty-notes").mkdir()
+        self.assertFalse(
+            module.known_skill_dir(empty_subdir, "pr-wait", pr_wait_source, manifest)
+        )
+
+        cache_only_subdir = Path(self.temporary.name) / "cache-only-subdir-skill"
+        shutil.copytree(pr_wait_source, cache_only_subdir)
+        only_cache = cache_only_subdir / "stale-pkg/__pycache__"
+        only_cache.mkdir(parents=True)
+        (only_cache / "orphan.cpython-311.pyc").write_bytes(b"bytecode")
+        self.assertFalse(
+            module.known_skill_dir(
+                cache_only_subdir, "pr-wait", pr_wait_source, manifest
+            )
+        )
+
+        outside_file = Path(self.temporary.name) / "outside.txt"
+        outside_file.write_text("outside")
+        symlink_file_skill = Path(self.temporary.name) / "symlink-file-skill"
+        shutil.copytree(pr_wait_source, symlink_file_skill)
+        (symlink_file_skill / "linked.txt").symlink_to(outside_file)
+        self.assertFalse(
+            module.known_skill_dir(
+                symlink_file_skill, "pr-wait", pr_wait_source, manifest
+            )
+        )
+
+        outside_dir = Path(self.temporary.name) / "outside-dir"
+        outside_dir.mkdir()
+        symlink_dir_skill = Path(self.temporary.name) / "symlink-dir-skill"
+        shutil.copytree(pr_wait_source, symlink_dir_skill)
+        (symlink_dir_skill / "linked-dir").symlink_to(
+            outside_dir, target_is_directory=True
+        )
+        self.assertFalse(
+            module.known_skill_dir(
+                symlink_dir_skill, "pr-wait", pr_wait_source, manifest
+            )
+        )
+
+        self.assertTrue(manifest.get("skills/pr-wait/SKILL.md"))
+        legacy_bytes = b"legacy pr-wait SKILL.md content"
+        legacy_manifest = copy.deepcopy(manifest)
+        legacy_manifest["skills/pr-wait/SKILL.md"] = [
+            hashlib.sha256(legacy_bytes).hexdigest()
+        ]
+
+        partial_legacy = self.global_root / "skills/pr-wait"
+        partial_legacy.mkdir(parents=True)
+        (partial_legacy / "SKILL.md").write_bytes(legacy_bytes)
+        self.assertFalse(
+            module.known_skill_dir(
+                partial_legacy, "pr-wait", pr_wait_source, legacy_manifest
+            )
+        )
+        with mock.patch.object(module, "load_manifest", return_value=legacy_manifest):
+            with self.assertRaises(ValueError):
+                module.install(ROOT, self.global_root)
+
+        (partial_legacy / "scripts").mkdir()
+        shutil.copy2(
+            pr_wait_source / "scripts/pr_wait.py",
+            partial_legacy / "scripts/pr_wait.py",
+        )
+        self.assertTrue(
+            module.known_skill_dir(
+                partial_legacy, "pr-wait", pr_wait_source, legacy_manifest
+            )
+        )
+        with mock.patch.object(module, "load_manifest", return_value=legacy_manifest):
+            result = module.install(ROOT, self.global_root)
+        self.assertEqual(result["links_updated"], 19)
+        self.assertEqual(len(result["backups"]), 1)
+        self.assertEqual(
+            (self.global_root / "skills/pr-wait").resolve(),
+            pr_wait_source,
         )
 
     def test_retired_hook_registration_is_removed_but_custom_hook_is_kept(self):

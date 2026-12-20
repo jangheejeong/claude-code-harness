@@ -47,15 +47,14 @@ if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
   echo "[require-pr-explain] WARNING: jq and python3 both missing — pr-explain guard is DISABLED" >&2
   exit 0
 fi
-# 빠른 탈출: gh 나 JSON 유니코드 이스케이프가 없는 일반 명령에서는 jq/python3/perl 프로세스를 띄우지 않는다.
+# 빠른 탈출: gh 뒤 공백/이스케이프나 JSON 유니코드 이스케이프가 없는 일반 명령에서는 파서를 띄우지 않는다.
 case "$INPUT" in
-  *\\u*|*\\U*|*gh*) ;;
+  *\\u*|*\\U*|*gh[[:space:]\\]*) ;;
   *) exit 0 ;;
 esac
 
 CMD=$(read_field command) || CMD=""
 [ -z "$CMD" ] && exit 0
-TRANSCRIPT=$(read_field transcript) || TRANSCRIPT=""
 
 # 판별 전에 명령 문자열을 한 번 정리한다.
 # 1) 줄 끝 `\` 이어쓰기를 합친다. 2) 따옴표 안 문자열을 비운다(여러 줄 포함).
@@ -101,12 +100,14 @@ EOF
 }
 
 pr_explain_used() {
-  [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ] || return 1
-  grep -Eq '"skill"[[:space:]]*:[[:space:]]*"pr-explain"|<command-name>/?pr-explain</command-name>' "$TRANSCRIPT"
+  local transcript
+  transcript=$(read_field transcript) || transcript=""
+  [ -n "$transcript" ] && [ -f "$transcript" ] || return 1
+  grep -Eq '"skill"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+:)?pr-explain"|<command-name>/?([A-Za-z0-9_-]+:)?pr-explain</command-name>' "$transcript"
 }
 
 writes_pr_body || exit 0
 pr_explain_used && exit 0
 
-echo "BLOCKED (require-pr-explain.sh): PR 본문은 pr-explain 스킬로 작성해야 합니다. Skill 도구로 pr-explain 을 먼저 실행해 본문을 만든 뒤 다시 시도하세요." >&2
+echo "BLOCKED (require-pr-explain.sh): PR 본문은 pr-explain(플러그인 설치 시 code-harness:pr-explain) 스킬로 작성해야 합니다. Skill 도구로 pr-explain 을 먼저 실행해 본문을 만든 뒤 다시 시도하세요." >&2
 exit 2
