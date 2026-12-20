@@ -2,10 +2,11 @@
 
 ## Harness workflow
 
+- Use `/sequence-brief` before code changes that alter a runtime flow (messages, requests, jobs).
 - Use `/plan` when scope, risks, or acceptance criteria are not settled.
 - Use `/work` for one approved implementation phase.
 - Use `/review` for one independent four-lens review.
-- Use `/release` only when the user asks to prepare a reviewed change for delivery.
+- Use `/release` only when the user asks to prepare a reviewed change for delivery (`pr-explain` writes PR bodies; `/pr-wait` watches open PRs until merge or close).
 - Use `/orchestrator` for non-trivial end-to-end coordination and at most three review attempts including the first.
 
 Small changes stay in the main conversation. Tester and documenter agents are optional. Repository-specific rules and commands belong below this section; do not duplicate the agent prompt files here.

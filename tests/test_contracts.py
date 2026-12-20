@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -32,7 +33,7 @@ def frontmatter(path):
     header = source.split("---", 2)[1]
     return {
         key: value.strip().strip('"')
-        for key, value in re.findall(r"^([a-z-]+):\s*(.+)$", header, re.M)
+        for key, value in re.findall(r"^([A-Za-z-]+):[ \t]*(.*)$", header, re.M)
     }
 
 
@@ -42,6 +43,26 @@ class ContractTests(unittest.TestCase):
             with self.subTest(agent=name):
                 metadata = frontmatter(ROOT / ".claude/agents" / "{}.md".format(name))
                 self.assertEqual((metadata["model"], metadata["effort"]), expected)
+                disallowed = {
+                    tool.strip()
+                    for tool in metadata.get("disallowedTools", "").split(",")
+                    if tool.strip()
+                }
+                self.assertTrue({"Agent", "NotebookEdit"}.issubset(disallowed))
+                self.assertNotIn("skills", metadata)
+        for read_only in ("explorer", "planner", "reviewer"):
+            with self.subTest(read_only=read_only):
+                disallowed = {
+                    tool.strip()
+                    for tool in frontmatter(
+                        ROOT / ".claude/agents" / "{}.md".format(read_only)
+                    )["disallowedTools"].split(",")
+                }
+                self.assertTrue({"Edit", "Write"}.issubset(disallowed))
+        self.assertEqual(
+            frontmatter(ROOT / ".claude/agents/explorer.md").get("omitClaudeMd"),
+            "true",
+        )
 
     def test_skills_have_clear_trigger_boundaries(self):
         for name in SKILLS:
@@ -68,7 +89,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("Only `/orchestrator`", review)
         self.assertIn("at most three total attempts", orchestrator)
 
-    def test_only_two_safety_hooks_remain(self):
+    def test_three_safety_hooks_remain(self):
         settings = json.loads((ROOT / ".claude/settings.json").read_text())
         self.assertEqual(set(settings["hooks"]), {"PreToolUse"})
         commands = [
@@ -81,6 +102,7 @@ class ContractTests(unittest.TestCase):
             [
                 '"$CLAUDE_PROJECT_DIR"/.claude/hooks/block-destructive.sh',
                 '"$CLAUDE_PROJECT_DIR"/.claude/hooks/protect-secrets.sh',
+                '"$CLAUDE_PROJECT_DIR"/.claude/hooks/require-pr-explain.sh',
             ],
         )
         for path in (
@@ -123,6 +145,53 @@ class ContractTests(unittest.TestCase):
         english_readme = (ROOT / "README.en.md").read_text()
         self.assertIn("New main sessions | Sonnet | high", english_readme)
         self.assertIn("experimental Agent Teams value", english_readme)
+
+    def test_plugin_manifests_match_active_assets(self):
+        plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
+        marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
+
+        for ident in (plugin["name"], marketplace["name"]):
+            for reserved_word in ("claude", "anthropic", "anthropics"):
+                self.assertNotIn(reserved_word, ident.lower().split("-"))
+
+        entries = marketplace["plugins"]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["name"], plugin["name"])
+        self.assertEqual(entries[0]["source"], "./")
+        self.assertIn("version", plugin)
+        self.assertNotIn("version", entries[0])
+
+        expected_agents = sorted(
+            "./.claude/agents/{}.md".format(name) for name in AGENTS
+        )
+        self.assertEqual(sorted(plugin["agents"]), expected_agents)
+        for rel_agent in plugin["agents"]:
+            self.assertTrue((ROOT / rel_agent).is_file())
+
+        self.assertEqual(plugin["skills"], ["./.claude/skills"])
+        discovered_skills = sorted(
+            path.parent.name
+            for path in (ROOT / ".claude/skills").glob("*/SKILL.md")
+        )
+        self.assertEqual(discovered_skills, sorted(SKILLS))
+
+        hook_commands = [
+            handler["command"]
+            for entry in plugin["hooks"]["PreToolUse"]
+            for handler in entry["hooks"]
+        ]
+        self.assertEqual(
+            hook_commands,
+            [
+                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/block-destructive.sh',
+                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/protect-secrets.sh',
+                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/require-pr-explain.sh',
+            ],
+        )
+        for hook_name in ("block-destructive", "protect-secrets", "require-pr-explain"):
+            hook_file = ROOT / ".claude/hooks/{}.sh".format(hook_name)
+            self.assertTrue(hook_file.is_file())
+            self.assertTrue(os.access(str(hook_file), os.X_OK))
 
 
 if __name__ == "__main__":

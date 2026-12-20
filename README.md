@@ -66,6 +66,8 @@ python3 scripts/install.py --workspace /path/to/your/workspace
 python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
+레거시 정리가 필요 없는 새 환경에서는 네이티브 플러그인으로 설치할 수도 있습니다(훅 중복 실행 방지를 위해 `install.py`와 둘 중 하나만 사용하며, 플러그인 설치 시 스킬은 `/code-harness:plan`처럼 `/code-harness:<skill>` 네임스페이스로 호출합니다): `claude plugin marketplace add jangheejeong/claude-code-harness && claude plugin install code-harness@jangheejeong-harness`
+
 ## 검증
 
 ```bash
