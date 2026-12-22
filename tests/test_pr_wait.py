@@ -13,12 +13,13 @@ pr_wait = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(pr_wait)
 
 
-def snapshot(state="open", events=None, failed=()):
+def snapshot(state="open", events=None, failed=(), running=()):
     return {
         "state": state,
         "head": "abc",
         "events": events or {},
         "failed_checks": list(failed),
+        "running_checks": list(running),
     }
 
 
@@ -170,6 +171,92 @@ class SecondRoundTests(unittest.TestCase):
                 mock.patch.object(pr_wait, "report") as report:
             self.assertEqual(pr_wait.watch("o/r", 1, 1, 1.0, {}), 0)
         self.assertEqual(report.call_args[0][0]["reason"], "merged")
+
+
+class HoldTests(unittest.TestCase):
+    def watch_polls(self, polls, **options):
+        """Run `watch` on a fake clock and return its report and the number of snapshots."""
+        clock = [0.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with mock.patch.object(pr_wait, "take_snapshot", side_effect=polls) as take, \
+                mock.patch.object(pr_wait.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(pr_wait.time, "sleep", sleep), \
+                mock.patch.object(pr_wait, "report") as report:
+            options.setdefault("max_hours", 24.0)
+            self.assertEqual(pr_wait.watch("o/r", 1, 300, env={}, **options), 0)
+        return report.call_args[0][0], take.call_count
+
+    def test_waits_for_the_review_run_and_reports_everything_at_once(self):
+        first = {"inline:1": event("t1")}
+        both = dict(first, **{"inline:2": event("t1")})
+        payload, polls = self.watch_polls(
+            [snapshot(), snapshot(events=first, running=["review"]), snapshot(events=both)]
+        )
+        self.assertEqual(polls, 3)
+        self.assertEqual(len(payload["events"]), 2)
+        self.assertNotIn("held_timeout", payload)
+
+    def test_hold_ends_after_the_limit(self):
+        busy = snapshot(events={"inline:1": event("t1")}, running=["review"])
+        payload, polls = self.watch_polls([snapshot()] + [busy] * 3, max_hold_minutes=10)
+        self.assertEqual(polls, 4)
+        self.assertTrue(payload["held_timeout"])
+
+    def test_held_change_is_reported_when_max_hours_runs_out(self):
+        busy = snapshot(events={"inline:1": event("t1")}, running=["review"])
+        payload, _ = self.watch_polls([snapshot(), busy, busy], max_hours=600 / 3600)
+        self.assertEqual(payload["reason"], "activity")
+        self.assertTrue(payload["held_timeout"])
+
+    def test_merge_is_not_held(self):
+        busy = snapshot(events={"inline:1": event("t1")}, running=["review"])
+        payload, polls = self.watch_polls([snapshot(), busy, snapshot(state="merged")])
+        self.assertEqual((payload["reason"], polls), ("merged", 3))
+
+    def test_other_check_runs_and_an_empty_list_do_not_hold(self):
+        events = {"inline:1": event("t1")}
+        for running, options in ((["lint"], {}), (["review"], {"hold_checks": []})):
+            with self.subTest(running=running, options=options):
+                _, polls = self.watch_polls(
+                    [snapshot(), snapshot(events=events, running=running)], **options
+                )
+                self.assertEqual(polls, 2)
+
+    def test_snapshot_lists_queued_and_running_checks(self):
+        runs = [
+            {"name": "review", "status": "in_progress"},
+            {"name": "lint", "status": "queued"},
+            {"name": "test", "status": "completed"},
+        ]
+
+        def fake_gh(path, env):
+            if path.endswith("/pulls/1"):
+                return {"head": {"sha": "abc"}, "state": "open", "merged": False}
+            if "/check-runs" in path:
+                return {"check_runs": runs}
+            if "/status" in path:
+                return {"statuses": []}
+            return []
+
+        with mock.patch.object(pr_wait, "gh_json", side_effect=fake_gh):
+            taken = pr_wait.take_snapshot("o/r", 1, {})
+        self.assertEqual(taken["running_checks"], ["lint", "review"])
+
+    def test_hold_options_reach_watch(self):
+        for options, expected in (
+            ([], ("review",)),
+            (["--hold-while-running", "a", "--hold-while-running", "b"], ["a", "b"]),
+            (["--no-hold"], []),
+        ):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(pr_wait, "STATE_DIR", Path(tmp)), \
+                    mock.patch.object(pr_wait.signal, "signal"), \
+                    mock.patch.object(pr_wait, "watch", return_value=0) as watch:
+                pr_wait.main(["--repo", "o/r", "--pr", "1"] + options)
+                self.assertEqual(watch.call_args[1]["hold_checks"], expected)
 
 
 if __name__ == "__main__":

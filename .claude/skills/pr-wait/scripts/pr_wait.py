@@ -6,6 +6,10 @@ changes. Exits with a short JSON report as soon as a comment, review, failed
 check, or merge/close shows up, so the session that started it in the
 background is woken up only when there is work to do.
 
+While a review check-run (default name `review`) is queued or in progress on the
+head commit, changes are held back and reported together once it finishes, or
+after `--max-hold-minutes`. Merge or close is reported right away.
+
 Exit codes: 0 reported (change, merge, timeout, or stop), 2 GitHub kept failing,
 3 already watching this PR.
 """
@@ -19,12 +23,15 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 STATE_DIR = Path.home() / ".claude" / "pr-wait"
 MAX_CONSECUTIVE_ERRORS = 3
 POLL_ERRORS = (subprocess.SubprocessError, json.JSONDecodeError, KeyError, OSError)
 FAILED_CONCLUSIONS = {"failure", "timed_out", "cancelled", "action_required"}
+RUNNING_STATUSES = {"queued", "in_progress"}
+DEFAULT_HOLD_CHECKS = ("review",)
+DEFAULT_MAX_HOLD_MINUTES = 40.0
 
 
 def gh_json(path: str, env: Dict[str, str]) -> object:
@@ -43,13 +50,22 @@ def gh_json(path: str, env: Dict[str, str]) -> object:
     return pages[0] if len(pages) == 1 else pages
 
 
+def fetch_check_runs(repo: str, head: str, env: Dict[str, str]) -> List[Dict[str, object]]:
+    runs = gh_json("repos/{}/commits/{}/check-runs?per_page=100".format(repo, head), env)
+    if isinstance(runs, dict):
+        return runs.get("check_runs", [])
+    return [run for page in runs for run in page.get("check_runs", [])]
+
+
 def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
     """Collect what can change on the PR, keyed so two snapshots can be diffed."""
     pull = gh_json("repos/{}/pulls/{}".format(repo, pr), env)
     head = pull["head"]["sha"]
     state = "merged" if pull.get("merged") else pull["state"]
     if state != "open":
-        return {"state": state, "head": head, "events": {}, "failed_checks": []}
+        return {"state": state, "head": head, "events": {}, "failed_checks": [], "running_checks": []}
+    # Read check-runs before comments: a run seen as finished has already posted its reviews.
+    check_runs = fetch_check_runs(repo, head, env)
     events = {}
     for kind, path in (
         ("inline", "repos/{}/pulls/{}/comments?per_page=100".format(repo, pr)),
@@ -68,10 +84,6 @@ def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
                 "path": item.get("path"),
                 "state": item.get("state"),
             }
-    runs = gh_json("repos/{}/commits/{}/check-runs?per_page=100".format(repo, head), env)
-    check_runs = runs.get("check_runs", []) if isinstance(runs, dict) else [
-        run for page in runs for run in page.get("check_runs", [])
-    ]
     failed = {
         run["name"] for run in check_runs if run.get("conclusion") in FAILED_CONCLUSIONS
     }
@@ -87,6 +99,9 @@ def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
         "head": head,
         "events": events,
         "failed_checks": sorted(failed),
+        "running_checks": sorted(
+            {run["name"] for run in check_runs if run.get("status") in RUNNING_STATUSES}
+        ),
     }
 
 
@@ -110,6 +125,10 @@ def describe_change(before: Dict[str, object], after: Dict[str, object]) -> Opti
     if not new_events and not new_failures:
         return None
     return {"reason": "activity", "events": new_events, "failed_checks": new_failures}
+
+
+def is_any_check_running(snapshot: Dict[str, object], names: Sequence[str]) -> bool:
+    return not set(names).isdisjoint(snapshot["running_checks"])
 
 
 def lock_path(repo: str, pr: int) -> Path:
@@ -164,7 +183,15 @@ def report(payload: Dict[str, object]) -> None:
     print(json.dumps(payload, ensure_ascii=False))
 
 
-def watch(repo: str, pr: int, interval: int, max_hours: float, env: Dict[str, str]) -> int:
+def watch(
+    repo: str,
+    pr: int,
+    interval: int,
+    max_hours: float,
+    env: Dict[str, str],
+    hold_checks: Sequence[str] = DEFAULT_HOLD_CHECKS,
+    max_hold_minutes: float = DEFAULT_MAX_HOLD_MINUTES,
+) -> int:
     deadline = time.monotonic() + max_hours * 3600
     baseline = None
     for attempt in range(MAX_CONSECUTIVE_ERRORS):
@@ -180,6 +207,7 @@ def watch(repo: str, pr: int, interval: int, max_hours: float, env: Dict[str, st
         report({"reason": baseline["state"], "repo": repo, "pr": pr})
         return 0
     errors = 0
+    hold_until = None
     while time.monotonic() < deadline:
         time.sleep(interval)
         try:
@@ -192,9 +220,16 @@ def watch(repo: str, pr: int, interval: int, max_hours: float, env: Dict[str, st
             continue
         errors = 0
         change = describe_change(baseline, current)
-        if change is not None:
-            report(dict(change, repo=repo, pr=pr, head=current["head"]))
-            return 0
+        if change is None:
+            continue
+        if is_any_check_running(current, hold_checks):
+            # Capped by the deadline so that a held change is not lost to `max_hours`.
+            hold_until = hold_until or min(deadline, time.monotonic() + max_hold_minutes * 60)
+            if time.monotonic() < hold_until:
+                continue
+            change["held_timeout"] = True
+        report(dict(change, repo=repo, pr=pr, head=current["head"]))
+        return 0
     report({"reason": "max_hours", "repo": repo, "pr": pr})
     return 0
 
@@ -211,9 +246,27 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--interval", type=int, default=300, help="seconds between polls")
     parser.add_argument("--max-hours", type=float, default=24.0)
     parser.add_argument("--gh-user", help="logged-in gh account to use for this repo")
+    holding = parser.add_mutually_exclusive_group()
+    holding.add_argument(
+        "--hold-while-running",
+        action="append",
+        metavar="NAME",
+        help="check-run to wait for before reporting; repeatable (default: review)",
+    )
+    holding.add_argument(
+        "--no-hold",
+        action="store_const",
+        const=[],
+        dest="hold_while_running",
+        help="report changes without waiting for any check-run",
+    )
+    parser.add_argument("--max-hold-minutes", type=float, default=DEFAULT_MAX_HOLD_MINUTES)
     args = parser.parse_args(argv)
-    if args.pr < 1 or args.interval < 1 or args.max_hours <= 0:
-        parser.error("--pr and --interval must be >= 1 and --max-hours > 0")
+    if args.pr < 1 or args.interval < 1 or args.max_hours <= 0 or args.max_hold_minutes <= 0:
+        parser.error("--pr and --interval must be >= 1, --max-hours and --max-hold-minutes > 0")
+    hold_checks = args.hold_while_running
+    if hold_checks is None:
+        hold_checks = DEFAULT_HOLD_CHECKS
     parts = args.repo.split("/")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo) or any(
         part in (".", "..") for part in parts
@@ -236,7 +289,15 @@ def main(argv: List[str]) -> int:
         except POLL_ERRORS as error:
             report(error_report(error))
             return 2
-        return watch(args.repo, args.pr, args.interval, args.max_hours, env)
+        return watch(
+            args.repo,
+            args.pr,
+            args.interval,
+            args.max_hours,
+            env,
+            hold_checks=hold_checks,
+            max_hold_minutes=args.max_hold_minutes,
+        )
     finally:
         lock.unlink(missing_ok=True)
 
