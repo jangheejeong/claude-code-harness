@@ -10,7 +10,7 @@
       "name": "code-harness",
       "displayName": "Code Harness",
       "source": "./",
-      "description": "Plan -> Work -> Review -> Release harness with six specialized subagents, ten skills, and three safety hooks."
+      "description": "Plan -> Work -> Review -> Release harness with six specialized subagents, ten skills, three safety hooks, and one reminder hook."
     }
   ]
 }

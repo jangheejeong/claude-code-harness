@@ -85,7 +85,7 @@ Stop 훅으로 정상 종료를 막거나 오케스트레이터를 다시 실행
 - `protect-secrets.sh`: `.env`, 개인키, credentials 같은 비밀 파일 쓰기를 차단합니다.
 - `require-pr-explain.sh`: 같은 세션에서 `pr-explain`(플러그인 설치 시 `code-harness:pr-explain`) 스킬을 실행하지 않았으면 `gh pr create`/`gh pr new`와 본문을 바꾸는 `gh pr edit`를 차단합니다. `gh api`로 본문을 바꾸는 경우는 보지 않습니다.
 
-알림 훅 `remind-pr-wait.sh` 는 설치기가 `PostToolUse`(Bash)와 `SessionStart`(resume)에 등록합니다. `git push`·`gh pr create` 뒤와 세션 재개 때 `/pr-wait` 감시를 띄우라는 안내만 넣고, GitHub 를 부르거나 작업을 차단하지 않으며 감시를 직접 띄우지도 않습니다.
+알림 훅 `remind-pr-wait.sh` 는 설치기와 플러그인이 `PostToolUse`(Bash)와 `SessionStart`(resume)에 등록합니다. `git push`·`gh pr create` 뒤와 세션 재개 때 `/pr-wait` 감시를 띄우라는 안내만 넣고, GitHub 를 부르거나 작업을 차단하지 않으며 감시를 직접 띄우지도 않습니다.
 
 안전 훅은 보조 가드입니다. Claude Code의 권한 설정과 저장소 규칙을 대신하지 않습니다. 여러 설정 계층의 훅은 함께 실행될 수 있으므로 프로젝트 설정이 전역 훅을 자동 대체한다고 가정하지 마세요.
 
