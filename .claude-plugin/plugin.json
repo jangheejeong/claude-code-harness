@@ -1,7 +1,7 @@
 {
   "name": "code-harness",
   "displayName": "Code Harness",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Plan -> Work -> Review -> Release harness with six specialized subagents, ten skills, three safety hooks, and one reminder hook.",
   "author": {
     "name": "jangheejeong",
