@@ -213,8 +213,20 @@ class HoldTests(unittest.TestCase):
 
     def test_merge_is_not_held(self):
         busy = snapshot(events={"inline:1": event("t1")}, running=["review"])
-        payload, polls = self.watch_polls([snapshot(), busy, snapshot(state="merged")])
+        merged = snapshot(state="merged", running=["review"])
+        payload, polls = self.watch_polls([snapshot(), busy, merged])
         self.assertEqual((payload["reason"], polls), ("merged", 3))
+
+    def test_a_change_that_disappears_does_not_leave_its_hold_limit_behind(self):
+        first = snapshot(events={"inline:1": event("t1")}, running=["review"])
+        second = {"inline:2": event("t1")}
+        busy = snapshot(events=second, running=["review"])
+        payload, polls = self.watch_polls(
+            [snapshot(), first, snapshot(), snapshot(), busy, snapshot(events=second)],
+            max_hold_minutes=10,
+        )
+        self.assertEqual(polls, 6)
+        self.assertNotIn("held_timeout", payload)
 
     def test_other_check_runs_and_an_empty_list_do_not_hold(self):
         events = {"inline:1": event("t1")}
@@ -394,6 +406,14 @@ class ApprovalWatchTests(unittest.TestCase):
         self.assertEqual(payload["reason"], "approved")
         self.assertEqual(sorted(item["kind"] for item in payload["events"]), ["inline", "review"])
         self.assertEqual(payload["failed_checks"], ["lint"])
+
+    def test_approval_during_the_watch_reports_checks_failing_since_the_start(self):
+        waiting = approval_snapshot(failed=["lint"])
+        approved = approval_snapshot(review("review-bot", "APPROVED"), failed=["lint"])
+        payload, _ = self.watch_polls([waiting, approved])
+        self.assertEqual(
+            (payload["reason"], payload["failed_checks"]), ("approved", ["lint"])
+        )
 
     def test_approval_is_held_while_the_review_check_runs(self):
         reviews = [review("review-bot", "APPROVED")]

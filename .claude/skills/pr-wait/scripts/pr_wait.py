@@ -16,9 +16,9 @@ start; the same hold applies. Only reviews on the head commit count, so a new
 commit voids earlier approvals. GitHub does not let the PR author approve, so a
 `COMMENTED` review by the author counts by the `판정:` on its first line: it
 approves only when `APPROVE` (after an optional ✅) directly follows and nothing
-but `(` or `*` comes next. Checks already failing on an approved PR at the start
-are reported with the approval. `activity` and `max_hours` reports list who has not
-approved yet in `waiting_for`.
+but `(` or `*` comes next. An `approved` report lists every check that is failing
+at that moment, not only new ones. `activity` and `max_hours` reports list who has
+not approved yet in `waiting_for`.
 
 Exit codes: 0 reported (change, approval, merge, timeout, or stop), 2 GitHub kept failing,
 3 already watching this PR.
@@ -200,25 +200,22 @@ def describe_update(
         return {
             "reason": "approved",
             "events": arrived.get("events", []),
-            "failed_checks": arrived.get("failed_checks", []),
+            "failed_checks": after["failed_checks"],
         }
     return None if change is None else dict(change, waiting_for=waiting)
 
 
-def comparison_baseline(
-    first: Dict[str, object], approvers: Sequence[str]
-) -> Dict[str, object]:
-    """Return what later snapshots are compared with.
-
-    An already approved PR ends the wait before any poll could find a failure new,
-    so none of its failed checks count as known."""
-    if approvers and not pending_approvers(first, approvers):
-        return dict(first, failed_checks=[])
-    return first
-
-
 def is_any_check_running(snapshot: Dict[str, object], names: Sequence[str]) -> bool:
     return not set(names).isdisjoint(snapshot["running_checks"])
+
+
+def is_held(
+    change: Dict[str, object], snapshot: Dict[str, object], hold_checks: Sequence[str]
+) -> bool:
+    """A running review check holds a report back; merge and close are never held."""
+    return change["reason"] not in ("merged", "closed") and is_any_check_running(
+        snapshot, hold_checks
+    )
 
 
 def lock_path(repo: str, pr: int) -> Path:
@@ -297,10 +294,10 @@ def watch(
     if baseline["state"] != "open":
         report({"reason": baseline["state"], "repo": repo, "pr": pr})
         return 0
-    current, baseline = baseline, comparison_baseline(baseline, approvers)
+    current = baseline
     # Only an already approved PR has something to report before the first poll.
     change = describe_update(baseline, current, approvers)
-    if change is not None and not is_any_check_running(current, hold_checks):
+    if change is not None and not is_held(change, current, hold_checks):
         report(dict(change, repo=repo, pr=pr, head=current["head"]))
         return 0
     errors = 0
@@ -318,8 +315,9 @@ def watch(
         errors = 0
         change = describe_update(baseline, current, approvers)
         if change is None:
+            hold_until = None
             continue
-        if is_any_check_running(current, hold_checks):
+        if is_held(change, current, hold_checks):
             # Capped by the deadline so that a held change is not lost to `max_hours`.
             hold_until = hold_until or min(deadline, time.monotonic() + max_hold_minutes * 60)
             if time.monotonic() < hold_until:

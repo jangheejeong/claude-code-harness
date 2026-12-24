@@ -1,6 +1,7 @@
 import json
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -58,6 +59,8 @@ class PostToolUseTests(unittest.TestCase):
             "gh pr create --title x --body-file b.md",
             "/opt/homebrew/bin/gh pr new --fill",
             'cat > b.md <<EOF\nbody\nEOF\ngh pr create --body-file b.md',
+            "cat > b.md <<'END-OF.md'\nbody\nEND-OF.md\ngit push",
+            "cat <<MISSING\ncat <<EOF\nbody\nEOF\ngit push",
         ):
             with self.subTest(command=command):
                 self.assertIn("pr-wait", bash_context(command))
@@ -78,6 +81,7 @@ class PostToolUseTests(unittest.TestCase):
             'echo "a && git push"',
             "ls # git push",
             "cat > notes.md <<'EOF'\ngit push\nEOF",
+            "cat > notes.md <<END-OF.md\ngit push\nEND-OF.md",
             'git commit -m "$(cat <<\'EOF\'\nsay "git push"\ngit push\nEOF\n)"',
             "gh pr view 12",
             "gh pr create --help",
@@ -97,6 +101,16 @@ class PostToolUseTests(unittest.TestCase):
             completed = run_hook(json.dumps(hook_input), cwd=folder)
             self.assertFalse(marker.exists())
         self.assertIn("pr-wait", completed.stdout)
+
+    def test_long_commands_do_not_slow_the_hook(self):
+        for name, command in (
+            ("digit run", "echo " + "1" * 20_000),
+            ("unterminated heredocs", "cat <<END-OF\n" * 5_000),
+        ):
+            with self.subTest(name):
+                started = time.monotonic()
+                self.assertIsNone(bash_context(command))
+                self.assertLess(time.monotonic() - started, 1.0)
 
     def test_large_tool_output_does_not_break_the_hook(self):
         response = {"stdout": "x" * 2_000_000}
@@ -127,6 +141,11 @@ class BrokenInputTests(unittest.TestCase):
             with self.subTest(stdin=stdin):
                 completed = run_hook(stdin)
                 self.assertEqual((completed.returncode, completed.stdout), (0, ""))
+
+    def test_python_error_is_left_on_stderr(self):
+        completed = run_hook("not-json")
+        self.assertEqual(completed.returncode, 0)
+        self.assertIn("JSONDecodeError", completed.stderr)
 
 
 if __name__ == "__main__":

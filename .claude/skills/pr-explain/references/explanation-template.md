@@ -99,7 +99,6 @@ sequenceDiagram
   participant Partner as partner server
   participant API as order-api
   participant DB
-  participant Payroll as payroll-api
   Partner->>API: POST 회사 개설(partner_id, biz_no)
   rect rgba(66, 133, 244, 0.15)
     Note over API: 이번 PR 에서 추가
@@ -112,12 +111,12 @@ sequenceDiagram
     end
   end
   API->>DB: 관리자·구독 저장 후 커밋
-  opt 급여 대행 구독인 경우
-    API->>Payroll: 급여 시작 요청
-    Note over Payroll: 실패해도 DB 저장은 유지
-  end
   API-->>Partner: 200 {company_id}
 ```
+
+바뀌지 않은 선택 단계는 위 그림에 넣지 않고, 그림 아래에 이렇게 쓴다.
+
+- 급여 대행 구독이면 `order-api` 가 저장 뒤에 `payroll-api` 에 급여 시작을 요청합니다. 이 요청이 실패해도 DB 저장은 유지됩니다.
 
 그림에 넣을 것:
 
@@ -183,7 +182,7 @@ sequenceDiagram
 - participant 이름은 영문(서비스·시스템 이름)으로 쓴다. 설명이 더 필요하면 `participant Bot as chat-api bot` 처럼 `as` 뒤에 영문 별칭을 붙인다. 상자 안 한글은 GitHub 이 폭을 좁게 재서 끝을 자른다("인증번호 발송" → "인증번호 발"). 한글은 화살표 메시지, `alt`·`opt` 조건, `Note` 에만 쓴다.
 - 한 그림에 participant 는 6개 이하, 메시지는 25자 안팎(`alt` 조건은 예외). 넘치면 흐름을 나눈다.
 - `flowchart` 는 쓰지 않는다(노드 상자의 한글이 잘린다). Mermaid 를 못 쓰는 곳이면 ```text 트리(`├─▶ (예)` / `└─▶ (아니오)`)로 대신한다.
-- 그림 아래 불릿은 그림으로 표현하지 못한 예외와 그림에서 뺀 갈래만 2~3개 쓴다. 뺀 갈래가 여럿이면 결과가 같은 것끼리 불릿 하나로 묶는다. 유즈케이스 갈래 불릿에 이미 있는 결과는 다시 쓰지 않고, 판정 이유나 남는 상태처럼 거기 없는 것만 쓴다.
+- 그림 아래 불릿은 그림으로 표현하지 못한 예외와 그림에서 뺀 갈래만 2~3개 쓴다. 뺀 갈래가 여럿이면 결과가 같은 것끼리 불릿 하나로 묶는다. 묶어도 3개를 넘으면 갈래를 지우지 않고 그 갈래의 그림을 따로 그린다. 유즈케이스 갈래 불릿에 이미 있는 결과는 다시 쓰지 않고, 판정 이유나 남는 상태처럼 거기 없는 것만 쓴다.
 - participant 이름(`as` 앞)에 Mermaid 예약어(`par`, `and`, `alt`, `else`, `loop`, `opt`, `end`, `rect`, `note`, `over`, `box`, `critical`, `break`, `create`, `title` 등, 대소문자 무관)를 쓰지 않는다. `par-relay` 처럼 예약어 뒤에 `-` 가 붙어도 깨진다. `participant PAR` 를 화살표에 쓰면 GitHub 에서 "Parse error … got 'par'" 로 그림 전체가 깨진다. `participant Relay as worker-relay` 처럼 다른 이름을 쓴다.
 - PR 본문에 넣기 전에 Mermaid 블록을 파서로 한 번 돌려 오류가 없는지 확인하고, 화살표 글에 `#` 가 남지 않았는지도 본다(예: `@mermaid-js/mermaid-cli` 의 `mmdc`, 또는 `mermaid.parse`). 확인하지 못했으면 그렇다고 보고한다.
 

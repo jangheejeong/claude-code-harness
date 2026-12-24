@@ -12,7 +12,8 @@ command -v python3 >/dev/null 2>&1 || exit 0
 
 # 스크립트는 heredoc(stdin)으로 읽으므로 훅 입력은 fd 3 으로 넘긴다.
 # -I 가 없으면 작업 폴더의 json.py 같은 파일이 표준 모듈 대신 실행된다.
-python3 -I - 3<&0 2>/dev/null <<'PY'
+python3 -I - 3<&0 <<'PY'
+import bisect
 import json
 import os
 import re
@@ -29,14 +30,12 @@ RESUME_REMINDER = (
     "전원 승인이 끝났으면 --approver 없이 띄워 머지·닫힘까지 감시합니다."
 )
 
-HEREDOC = re.compile(
-    r"(?<!<)<<-?[ \t]*\\?([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$",
-    re.M | re.S,
-)
+HEREDOC_OPENER = re.compile(r"(?<!<)<<-?[ \t]*\\?([\"']?)([A-Za-z_][\w.-]*)(?![\w.-])\1")
 QUOTED_ESCAPED_OR_COMMENT = re.compile(
     r"""\\\n|\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#[^\n]*""", re.S
 )
-REDIRECT = re.compile(r"(?:\d+|&)?(?:>>?|<{1,3})[&|]?[ \t]*[^\s;&|()<>]*")
+# The lookbehind keeps a long digit run from being rescanned at every position.
+REDIRECT = re.compile(r"(?:(?<!\d)\d+|&)?(?:>>?|<{1,3})[&|]?[ \t]*[^\s;&|()<>]*")
 SUBSTITUTION = re.compile(r"\$\(([^()]*)\)")
 COMMAND_SEPARATOR = re.compile(r"[;&|()`\n]")
 PREFIX_WORDS = {"rtk", "proxy", "command", "env", "sudo", "time", "nohup",
@@ -74,9 +73,46 @@ def drop_prefixes(words):
     return words
 
 
+def line_numbers_by_text(lines):
+    numbers = {}
+    for number, line in enumerate(lines):
+        numbers.setdefault(line.strip(" \t"), []).append(number)
+    return numbers
+
+
+def find_heredoc(line, body_start, numbers_by_text):
+    """Return the first terminated opener on `line` and its terminator's line number."""
+    for opener in HEREDOC_OPENER.finditer(line):
+        terminators = numbers_by_text.get(opener.group(2), [])
+        index = bisect.bisect_left(terminators, body_start)
+        if index < len(terminators):
+            return opener, terminators[index]
+    return None, None
+
+
+def drop_heredoc_bodies(command):
+    """Remove heredoc bodies and terminators, keeping the rest of each opening line.
+
+    It walks lines because one regex rescans the whole command for every unterminated `<<`.
+    """
+    lines = command.split("\n")
+    numbers_by_text = line_numbers_by_text(lines)
+    kept = []
+    line_number = 0
+    while line_number < len(lines):
+        line = lines[line_number]
+        opener, terminator = find_heredoc(line, line_number + 1, numbers_by_text)
+        if opener:
+            line = line[:opener.start()] + line[opener.end():]
+            line_number = terminator
+        kept.append(line)
+        line_number += 1
+    return "\n".join(kept)
+
+
 def simple_commands(command):
     """Split a shell command line into the word lists of the commands it runs."""
-    text = HEREDOC.sub(r"\3", command)
+    text = drop_heredoc_bodies(command)
     text = QUOTED_ESCAPED_OR_COMMENT.sub(neutralize, text)
     text = REDIRECT.sub(" ", text)
     # `$(...)` is one argument of the outer command and also a command of its own.
