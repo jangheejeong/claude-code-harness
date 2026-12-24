@@ -10,7 +10,17 @@ While a review check-run (default name `review`) is queued or in progress on the
 head commit, changes are held back and reported together once it finishes, or
 after `--max-hold-minutes`. Merge or close is reported right away.
 
-Exit codes: 0 reported (change, merge, timeout, or stop), 2 GitHub kept failing,
+With `--approver` (repeatable) the wait also ends with `approved` once every
+named account has approved the head commit, even if that is already true at the
+start; the same hold applies. Only reviews on the head commit count, so a new
+commit voids earlier approvals. GitHub does not let the PR author approve, so a
+`COMMENTED` review by the author counts by the `판정:` on its first line: it
+approves only when `APPROVE` (after an optional ✅) directly follows and nothing
+but `(` or `*` comes next. Checks already failing on an approved PR at the start
+are reported with the approval. `activity` and `max_hours` reports list who has not
+approved yet in `waiting_for`.
+
+Exit codes: 0 reported (change, approval, merge, timeout, or stop), 2 GitHub kept failing,
 3 already watching this PR.
 """
 
@@ -32,6 +42,9 @@ FAILED_CONCLUSIONS = {"failure", "timed_out", "cancelled", "action_required"}
 RUNNING_STATUSES = {"queued", "in_progress"}
 DEFAULT_HOLD_CHECKS = ("review",)
 DEFAULT_MAX_HOLD_MINUTES = 40.0
+VERDICT_MARKER = "판정:"
+# Text after the marker: "APPROVE 아님" or "NOT APPROVED" must not pass.
+APPROVING_VERDICT = re.compile(r"\s*(?:✅\s*)?APPROVE\s*(?:$|\(|\*)")
 
 
 def gh_json(path: str, env: Dict[str, str]) -> object:
@@ -57,6 +70,10 @@ def fetch_check_runs(repo: str, head: str, env: Dict[str, str]) -> List[Dict[str
     return [run for page in runs for run in page.get("check_runs", [])]
 
 
+def login_of(item: Dict[str, object]) -> str:
+    return (item.get("user") or {}).get("login", "")
+
+
 def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
     """Collect what can change on the PR, keyed so two snapshots can be diffed."""
     pull = gh_json("repos/{}/pulls/{}".format(repo, pr), env)
@@ -67,19 +84,22 @@ def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
     # Read check-runs before comments: a run seen as finished has already posted its reviews.
     check_runs = fetch_check_runs(repo, head, env)
     events = {}
+    reviews = []
     for kind, path in (
         ("inline", "repos/{}/pulls/{}/comments?per_page=100".format(repo, pr)),
         ("comment", "repos/{}/issues/{}/comments?per_page=100".format(repo, pr)),
         ("review", "repos/{}/pulls/{}/reviews?per_page=100".format(repo, pr)),
     ):
         for item in gh_json(path, env):
-            if kind == "review" and item.get("state") == "PENDING":
-                continue  # an unsubmitted draft review of the token owner
+            if kind == "review":
+                if item.get("state") == "PENDING":
+                    continue  # an unsubmitted draft review of the token owner
+                reviews.append(item)
             key = "{}:{}".format(kind, item["id"])
             events[key] = {
                 "kind": kind,
                 "id": item["id"],
-                "author": (item.get("user") or {}).get("login", ""),
+                "author": login_of(item),
                 "version": item.get("updated_at") or item.get("submitted_at") or "",
                 "path": item.get("path"),
                 "state": item.get("state"),
@@ -98,6 +118,8 @@ def take_snapshot(repo: str, pr: int, env: Dict[str, str]) -> Dict[str, object]:
         "state": state,
         "head": head,
         "events": events,
+        "author": login_of(pull),
+        "reviews": reviews,
         "failed_checks": sorted(failed),
         "running_checks": sorted(
             {run["name"] for run in check_runs if run.get("status") in RUNNING_STATUSES}
@@ -125,6 +147,74 @@ def describe_change(before: Dict[str, object], after: Dict[str, object]) -> Opti
     if not new_events and not new_failures:
         return None
     return {"reason": "activity", "events": new_events, "failed_checks": new_failures}
+
+
+def review_verdict(review: Dict[str, object], pr_author: str) -> Optional[bool]:
+    """True if the review approves, False if it does not, None if it gives no verdict."""
+    state = review.get("state")
+    if state == "APPROVED":
+        return True
+    if state in ("CHANGES_REQUESTED", "DISMISSED"):
+        return False
+    if state == "COMMENTED" and login_of(review).lower() == pr_author.lower():
+        return body_verdict(review.get("body") or "")
+    return None
+
+
+def body_verdict(body: str) -> Optional[bool]:
+    """Read the verdict line a PR author writes instead of approving."""
+    first_line = body.strip().partition("\n")[0]
+    _, marker, verdict = first_line.partition(VERDICT_MARKER)
+    return bool(APPROVING_VERDICT.match(verdict)) if marker else None
+
+
+def pending_approvers(snapshot: Dict[str, object], approvers: Sequence[str]) -> List[str]:
+    """Return the approvers whose latest verdict on the head commit is not an approval."""
+    latest = {}
+    for review in sorted(snapshot["reviews"], key=lambda item: item.get("submitted_at") or ""):
+        if review.get("commit_id") != snapshot["head"]:
+            continue
+        verdict = review_verdict(review, snapshot["author"])
+        if verdict is not None:
+            latest[login_of(review).lower()] = verdict
+    return [name for name in approvers if not latest.get(name.lower())]
+
+
+def waiting_field(snapshot: Dict[str, object], approvers: Sequence[str]) -> Dict[str, List[str]]:
+    """The `waiting_for` part of a report; empty without `--approver`."""
+    if not approvers:
+        return {}
+    return {"waiting_for": pending_approvers(snapshot, approvers)}
+
+
+def describe_update(
+    before: Dict[str, object], after: Dict[str, object], approvers: Sequence[str]
+) -> Optional[Dict[str, object]]:
+    """Return the report that should end the wait, or None to keep waiting."""
+    change = describe_change(before, after)
+    if not approvers or after["state"] != "open":
+        return change
+    waiting = pending_approvers(after, approvers)
+    if not waiting:
+        arrived = change or {}
+        return {
+            "reason": "approved",
+            "events": arrived.get("events", []),
+            "failed_checks": arrived.get("failed_checks", []),
+        }
+    return None if change is None else dict(change, waiting_for=waiting)
+
+
+def comparison_baseline(
+    first: Dict[str, object], approvers: Sequence[str]
+) -> Dict[str, object]:
+    """Return what later snapshots are compared with.
+
+    An already approved PR ends the wait before any poll could find a failure new,
+    so none of its failed checks count as known."""
+    if approvers and not pending_approvers(first, approvers):
+        return dict(first, failed_checks=[])
+    return first
 
 
 def is_any_check_running(snapshot: Dict[str, object], names: Sequence[str]) -> bool:
@@ -191,6 +281,7 @@ def watch(
     env: Dict[str, str],
     hold_checks: Sequence[str] = DEFAULT_HOLD_CHECKS,
     max_hold_minutes: float = DEFAULT_MAX_HOLD_MINUTES,
+    approvers: Sequence[str] = (),
 ) -> int:
     deadline = time.monotonic() + max_hours * 3600
     baseline = None
@@ -206,6 +297,12 @@ def watch(
     if baseline["state"] != "open":
         report({"reason": baseline["state"], "repo": repo, "pr": pr})
         return 0
+    current, baseline = baseline, comparison_baseline(baseline, approvers)
+    # Only an already approved PR has something to report before the first poll.
+    change = describe_update(baseline, current, approvers)
+    if change is not None and not is_any_check_running(current, hold_checks):
+        report(dict(change, repo=repo, pr=pr, head=current["head"]))
+        return 0
     errors = 0
     hold_until = None
     while time.monotonic() < deadline:
@@ -219,7 +316,7 @@ def watch(
                 return 2
             continue
         errors = 0
-        change = describe_change(baseline, current)
+        change = describe_update(baseline, current, approvers)
         if change is None:
             continue
         if is_any_check_running(current, hold_checks):
@@ -230,7 +327,7 @@ def watch(
             change["held_timeout"] = True
         report(dict(change, repo=repo, pr=pr, head=current["head"]))
         return 0
-    report({"reason": "max_hours", "repo": repo, "pr": pr})
+    report(dict(waiting_field(current, approvers), reason="max_hours", repo=repo, pr=pr))
     return 0
 
 
@@ -246,6 +343,13 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--interval", type=int, default=300, help="seconds between polls")
     parser.add_argument("--max-hours", type=float, default=24.0)
     parser.add_argument("--gh-user", help="logged-in gh account to use for this repo")
+    parser.add_argument(
+        "--approver",
+        action="append",
+        default=[],
+        metavar="LOGIN",
+        help="end the wait once every one of these approved the head commit; repeatable",
+    )
     holding = parser.add_mutually_exclusive_group()
     holding.add_argument(
         "--hold-while-running",
@@ -297,6 +401,7 @@ def main(argv: List[str]) -> int:
             env,
             hold_checks=hold_checks,
             max_hold_minutes=args.max_hold_minutes,
+            approvers=args.approver,
         )
     finally:
         lock.unlink(missing_ok=True)

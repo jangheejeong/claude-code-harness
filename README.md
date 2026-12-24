@@ -7,6 +7,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 - 에이전트 6개: `explorer`, `planner`, `coder`, `tester`, `reviewer`, `documenter`
 - 스킬 10개: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, `/sequence-brief`, `/pr-wait`, `/frontend-design`
 - 안전 훅 3개: 파괴적 명령 차단, 비밀 파일 쓰기 차단, pr-explain 없이 PR 본문 쓰기 차단
+- 알림 훅 1개: `git push`·PR 생성 뒤와 세션 재개 때 `/pr-wait` 감시를 띄우라고 안내(아무것도 차단하지 않음)
 - 설치기: 정본을 전역 Claude 설정에 심볼릭 링크하고, 확인된 과거 복제본만 백업 후 정리
 
 수명주기 훅 루프, 디스크 재시도 카운터, 외부 phase runner, 에이전트 호출 알림, 편집 후 자동 lint는 사용하지 않습니다. 재시도가 필요하면 `/orchestrator`가 대화 안에서만 조율합니다.
@@ -26,7 +27,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 - `/orchestrator`: 비단순 작업의 전체 흐름과 수정·재리뷰를 조율합니다. 최초 리뷰를 포함해 최대 3회만 수행합니다.
 - `/pr-explain`: 사람 리뷰어가 PR을 빨리 읽도록 읽기 전용 안내서를 만듭니다. 승인 판정은 `/review`가 맡습니다.
 - `/sequence-brief`: 작업을 시작하기 전에 지금 흐름·고친 뒤 흐름·작업 계획을 시퀀스 그림 아티팩트로 만들고, 리뷰 에이전트 검토와 사용자 확인을 받은 뒤 작업합니다.
-- `/pr-wait`: 세션에서 PR 을 만들면 머지·닫힘까지 5분마다 GitHub 을 확인하는 백그라운드 스크립트를 띄웁니다. 조용할 때는 모델을 부르지 않아 토큰이 들지 않고, 새 리뷰·실패한 검사가 생길 때만 세션을 깨워 대응합니다.
+- `/pr-wait`: PR 을 만들거나 내가 만든 PR 에 push 하면 머지·닫힘까지 5분마다 GitHub 을 확인하는 백그라운드 스크립트를 띄웁니다. 조용할 때는 모델을 부르지 않아 토큰이 들지 않고, 새 리뷰·실패한 검사가 생기거나 지정한 리뷰어(`--approver`)가 모두 승인했을 때만 세션을 깨워 대응합니다. 전원 승인 뒤에도 머지·닫힘까지 감시를 이어 갑니다.
 - `/frontend-design`: 새 화면이나 화면 개편에서 뻔한 기본값을 피하는 디자인 지침입니다(anthropics/skills, Apache-2.0).
 
 같은 지적이 반복되거나, 결과가 불명확하거나, 세 번째 리뷰에서도 승인되지 않으면 자동 진행을 멈추고 사용자에게 보고합니다.
@@ -92,5 +93,5 @@ bash .claude/hooks/tests/run-tests.sh
 
 - [Claude Code skills](https://code.claude.com/docs/en/skills): 스킬 본문은 호출 후 컨텍스트에 남으므로 짧게 유지합니다.
 - [Claude Code subagents](https://code.claude.com/docs/en/sub-agents): 격리 가치가 있는 독립 작업에만 subagent를 사용합니다.
-- [Claude Code hooks](https://code.claude.com/docs/en/hooks): 훅은 여러 설정 계층에서 합쳐지므로 최소 안전 가드만 둡니다.
+- [Claude Code hooks](https://code.claude.com/docs/en/hooks): 훅은 여러 설정 계층에서 합쳐지므로 최소 안전 가드와 짧은 알림만 둡니다.
 - [Claude Code model configuration](https://code.claude.com/docs/en/model-config): 역할별 모델 alias와 추론 강도를 명시합니다.

@@ -259,5 +259,208 @@ class HoldTests(unittest.TestCase):
                 self.assertEqual(watch.call_args[1]["hold_checks"], expected)
 
 
+def review(login, state, commit="abc", body="", at="t1"):
+    return {
+        "user": {"login": login},
+        "state": state,
+        "commit_id": commit,
+        "body": body,
+        "submitted_at": at,
+    }
+
+
+def approval_snapshot(*reviews, **overrides):
+    """A snapshot whose review events mirror `reviews`, as `take_snapshot` builds them."""
+    events = {
+        "review:{}".format(number): {
+            "kind": "review",
+            "id": number,
+            "version": item["submitted_at"],
+            "state": item["state"],
+        }
+        for number, item in enumerate(reviews)
+    }
+    events.update(overrides.pop("events", {}))
+    taken = snapshot(events=events, **overrides)
+    return dict(taken, author="pr-author", reviews=list(reviews))
+
+
+APPROVE_BODY = "> **판정: ✅ APPROVE (LGTM)**\n\n본문"
+CHANGES_BODY = "> **판정: 💬 변경 요청 (COMMENT)**\n\nAPPROVE 하려면 고쳐 주세요"
+
+
+class PendingApproverTests(unittest.TestCase):
+    def pending(self, *reviews, approvers=("review-bot",)):
+        return pr_wait.pending_approvers(approval_snapshot(*reviews), approvers)
+
+    def test_approval_of_the_head_commit_counts(self):
+        self.assertEqual(self.pending(review("review-bot", "APPROVED")), [])
+        self.assertEqual(self.pending(review("Review-Bot", "APPROVED")), [])
+
+    def test_approval_of_an_earlier_commit_is_ignored(self):
+        old = review("review-bot", "APPROVED", commit="old")
+        self.assertEqual(self.pending(old), ["review-bot"])
+
+    def test_latest_verdict_of_each_account_wins(self):
+        approved = review("review-bot", "APPROVED", at="t1")
+        for state in ("CHANGES_REQUESTED", "DISMISSED"):
+            with self.subTest(state=state):
+                later = review("review-bot", state, at="t2")
+                self.assertEqual(self.pending(later, approved), ["review-bot"])
+        rejected = review("review-bot", "CHANGES_REQUESTED", at="t0")
+        self.assertEqual(self.pending(approved, rejected), [])
+
+    def test_every_approver_is_needed(self):
+        approved = review("review-bot", "APPROVED")
+        self.assertEqual(
+            self.pending(approved, approvers=("review-bot", "github-actions[bot]")),
+            ["github-actions[bot]"],
+        )
+
+    def test_author_verdict_is_read_from_the_first_body_line(self):
+        approved, waiting = [], ["pr-author"]
+        for body, expected in (
+            (APPROVE_BODY, approved),
+            ("판정: APPROVE", approved),
+            ("> **판정: ✅ APPROVE**\r\n\r\n본문", approved),
+            (CHANGES_BODY, waiting),
+            ("판정: 💬 변경 요청 (APPROVE 하려면 2건 수정)", waiting),
+            ("판정: ❌ NOT APPROVED", waiting),
+            ("판정: APPROVE 아님", waiting),
+            ("판정: APPROVED", waiting),
+        ):
+            with self.subTest(body=body):
+                verdict = review("pr-author", "COMMENTED", body=body)
+                self.assertEqual(self.pending(verdict, approvers=("pr-author",)), expected)
+
+    def test_author_reviews_without_a_verdict_keep_the_earlier_one(self):
+        verdict = review("pr-author", "COMMENTED", body=APPROVE_BODY, at="t1")
+        for body in ("", None, "답글입니다\n판정: 변경 요청"):
+            with self.subTest(body=body):
+                later = review("pr-author", "COMMENTED", body=body, at="t2")
+                self.assertEqual(self.pending(verdict, later, approvers=("pr-author",)), [])
+
+    def test_verdict_comment_of_another_account_is_ignored(self):
+        comment = review("review-bot", "COMMENTED", body=APPROVE_BODY)
+        self.assertEqual(self.pending(comment), ["review-bot"])
+
+
+class ApprovalWatchTests(unittest.TestCase):
+    approvers = ("review-bot",)
+
+    def watch_polls(self, polls, **options):
+        """Run `watch` on a fake clock and return its report and the number of snapshots."""
+        clock = [0.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        options.setdefault("approvers", self.approvers)
+        options.setdefault("max_hours", 24.0)
+        with mock.patch.object(pr_wait, "take_snapshot", side_effect=polls) as take, \
+                mock.patch.object(pr_wait.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(pr_wait.time, "sleep", sleep), \
+                mock.patch.object(pr_wait, "report") as report:
+            self.assertEqual(pr_wait.watch("o/r", 1, 300, env={}, **options), 0)
+        return report.call_args[0][0], take.call_count
+
+    def test_already_approved_at_start_ends_without_waiting(self):
+        approved = approval_snapshot(review("review-bot", "APPROVED"))
+        payload, polls = self.watch_polls([approved])
+        self.assertEqual(polls, 1)
+        self.assertEqual(
+            payload,
+            {"reason": "approved", "events": [], "failed_checks": [],
+             "repo": "o/r", "pr": 1, "head": "abc"},
+        )
+
+    def test_already_approved_at_start_reports_failing_checks(self):
+        approved = [review("review-bot", "APPROVED")]
+        failing = approval_snapshot(*approved, failed=["lint"])
+        busy = approval_snapshot(*approved, failed=["lint"], running=["review"])
+        for polls in ([failing], [busy, failing]):
+            with self.subTest(polls=len(polls)):
+                payload, taken = self.watch_polls(polls)
+                self.assertEqual((payload["reason"], taken), ("approved", len(polls)))
+                self.assertEqual(payload["failed_checks"], ["lint"])
+
+    def test_approval_reports_what_arrived_with_it(self):
+        approved = approval_snapshot(
+            review("review-bot", "APPROVED"),
+            events={"inline:1": event("t1")},
+            failed=["lint"],
+        )
+        payload, _ = self.watch_polls([approval_snapshot(), approved])
+        self.assertEqual(payload["reason"], "approved")
+        self.assertEqual(sorted(item["kind"] for item in payload["events"]), ["inline", "review"])
+        self.assertEqual(payload["failed_checks"], ["lint"])
+
+    def test_approval_is_held_while_the_review_check_runs(self):
+        reviews = [review("review-bot", "APPROVED")]
+        busy = approval_snapshot(*reviews, running=["review"])
+        payload, polls = self.watch_polls([busy, busy, approval_snapshot(*reviews)])
+        self.assertEqual((payload["reason"], polls), ("approved", 3))
+        self.assertNotIn("held_timeout", payload)
+
+    def test_merge_is_reported_even_when_approved(self):
+        busy = approval_snapshot(review("review-bot", "APPROVED"), running=["review"])
+        payload, _ = self.watch_polls([busy, snapshot(state="merged")])
+        self.assertEqual(payload["reason"], "merged")
+
+    def test_activity_and_max_hours_list_who_has_not_approved(self):
+        changes = approval_snapshot(review("review-bot", "CHANGES_REQUESTED"))
+        payload, _ = self.watch_polls([approval_snapshot(), changes])
+        self.assertEqual(
+            (payload["reason"], payload["waiting_for"]), ("activity", ["review-bot"])
+        )
+        quiet = approval_snapshot()
+        payload, _ = self.watch_polls([quiet, quiet], max_hours=300 / 3600)
+        self.assertEqual(
+            (payload["reason"], payload["waiting_for"]), ("max_hours", ["review-bot"])
+        )
+
+    def test_without_approver_an_approval_is_ordinary_activity(self):
+        approved = approval_snapshot(review("review-bot", "APPROVED"))
+        payload, polls = self.watch_polls([approval_snapshot(), approved], approvers=())
+        self.assertEqual((payload["reason"], polls), ("activity", 2))
+        self.assertNotIn("waiting_for", payload)
+        payload, polls = self.watch_polls(
+            [approved, approved], approvers=(), max_hours=300 / 3600
+        )
+        self.assertEqual(payload, {"reason": "max_hours", "repo": "o/r", "pr": 1})
+
+    def test_snapshot_keeps_the_author_and_submitted_reviews(self):
+        submitted = dict(review("review-bot", "APPROVED"), id=1)
+        draft = dict(review("pr-author", "PENDING"), id=2)
+
+        def fake_gh(path, env):
+            if path.endswith("/pulls/1"):
+                return {"head": {"sha": "abc"}, "state": "open", "user": {"login": "pr-author"}}
+            if "/reviews" in path:
+                return [submitted, draft]
+            if "/check-runs" in path:
+                return {"check_runs": []}
+            if "/status" in path:
+                return {"statuses": []}
+            return []
+
+        with mock.patch.object(pr_wait, "gh_json", side_effect=fake_gh):
+            taken = pr_wait.take_snapshot("o/r", 1, {})
+        self.assertEqual((taken["author"], taken["reviews"]), ("pr-author", [submitted]))
+        self.assertEqual(pr_wait.pending_approvers(taken, ["review-bot"]), [])
+
+    def test_approver_options_reach_watch(self):
+        for options, expected in (
+            ([], []),
+            (["--approver", "review-bot", "--approver", "pr-author"], ["review-bot", "pr-author"]),
+        ):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(pr_wait, "STATE_DIR", Path(tmp)), \
+                    mock.patch.object(pr_wait.signal, "signal"), \
+                    mock.patch.object(pr_wait, "watch", return_value=0) as watch:
+                pr_wait.main(["--repo", "o/r", "--pr", "1"] + options)
+                self.assertEqual(watch.call_args[1]["approvers"], expected)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ A lean personal harness for consistent planning, implementation, review, and rel
 - Six agents: `explorer`, `planner`, `coder`, `tester`, `reviewer`, and `documenter`
 - Ten skills: `/plan`, `/work`, `/review`, `/release`, `/setup`, `/orchestrator`, `/pr-explain`, `/sequence-brief`, `/pr-wait`, and `/frontend-design`
 - Three safety hooks: destructive-command blocking, secret-file write protection, and blocking PR body writes without pr-explain
+- One reminder hook: after `git push` or PR creation, and on session resume, it asks the session to start the `/pr-wait` watcher; it blocks nothing
 - A conservative installer that links the canonical files globally and backs up only recognized legacy copies
 
 There is no lifecycle hook loop, disk retry counter, external phase runner, agent announcement hook, or automatic post-edit lint. `/orchestrator` owns review retries inside the conversation.
@@ -26,7 +27,7 @@ Let the main agent handle small edits directly. For non-trivial or risky changes
 - `/orchestrator` coordinates the full flow and at most three review attempts, including the first review.
 - `/pr-explain` builds a read-only guide that helps a human reviewer read a PR; `/review` still owns the verdict.
 - `/sequence-brief` publishes a private sequence-diagram artifact (current flow, fixed flow, work plan) before work starts, then gets it reviewed and confirmed.
-- `/pr-wait` starts a background script after this session opens a PR; it checks GitHub every 5 minutes until merge or close, spends no model tokens while quiet, and wakes the session only for new reviews or failed checks.
+- `/pr-wait` starts a background script after this session opens a PR or pushes to one you created; it checks GitHub every 5 minutes until merge or close, spends no model tokens while quiet, and wakes the session only for new reviews, failed checks, or approval by every reviewer named with `--approver`; after that approval it keeps watching until merge or close.
 - `/frontend-design` gives design guidance for new or reshaped UI (adapted from anthropics/skills, Apache-2.0).
 
 Automation stops when a finding repeats unchanged, the verdict is unclear, or the third review is not approved.

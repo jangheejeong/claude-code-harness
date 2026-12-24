@@ -27,6 +27,15 @@ SKILLS = (
     "frontend-design",
 )
 SAFETY_HOOKS = ("block-destructive", "protect-secrets", "require-pr-explain")
+REMINDER_HOOKS = ("remind-pr-wait",)
+ACTIVE_HOOKS = SAFETY_HOOKS + REMINDER_HOOKS
+HOOK_REGISTRATIONS = (
+    ("PreToolUse", "Bash", "block-destructive"),
+    ("PreToolUse", "Edit|Write", "protect-secrets"),
+    ("PreToolUse", "Bash", "require-pr-explain"),
+    ("PostToolUse", "Bash", "remind-pr-wait"),
+    ("SessionStart", "resume", "remind-pr-wait"),
+)
 RETIRED_HOOKS = (
     "announce-agent",
     "post-edit-lint",
@@ -147,10 +156,17 @@ def clean_hook_entries(
     return cleaned
 
 
+def command_entry(matcher: str, path: Path) -> dict:
+    return {
+        "matcher": matcher,
+        "hooks": [{"type": "command", "command": shlex.join([str(path)])}],
+    }
+
+
 def rendered_settings(
     existing: dict,
     managed_paths: Iterable[Union[Path, str]],
-    safety_paths: Optional[Dict[str, Path]],
+    hook_paths: Optional[Dict[str, Path]],
     retired_runner: Path,
     remove_retired_agent_teams: bool = False,
 ) -> str:
@@ -167,44 +183,9 @@ def rendered_settings(
         else:
             hooks.pop(event)
 
-    if safety_paths is not None:
-        hooks.setdefault("PreToolUse", []).extend(
-            [
-                {
-                    "matcher": "Bash",
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": shlex.join(
-                                [str(safety_paths["block-destructive"])]
-                            ),
-                        }
-                    ],
-                },
-                {
-                    "matcher": "Edit|Write",
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": shlex.join(
-                                [str(safety_paths["protect-secrets"])]
-                            ),
-                        }
-                    ],
-                },
-                {
-                    "matcher": "Bash",
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": shlex.join(
-                                [str(safety_paths["require-pr-explain"])]
-                            ),
-                        }
-                    ],
-                },
-            ]
-        )
+    if hook_paths is not None:
+        for event, matcher, name in HOOK_REGISTRATIONS:
+            hooks.setdefault(event, []).append(command_entry(matcher, hook_paths[name]))
 
     env = result.get("env")
     if isinstance(env, dict):
@@ -327,7 +308,7 @@ def install(
                 "skill",
             )
         )
-    for name in SAFETY_HOOKS:
+    for name in ACTIVE_HOOKS:
         targets.append(
             (
                 root / ".claude/hooks" / "{}.sh".format(name),
@@ -397,7 +378,7 @@ def install(
                     "skill",
                 )
             )
-        for name in SAFETY_HOOKS + RETIRED_HOOKS:
+        for name in ACTIVE_HOOKS + RETIRED_HOOKS:
             cleanup.append(
                 (
                     workspace_claude / "hooks" / "{}.sh".format(name),
@@ -448,7 +429,7 @@ def install(
 
         scheduled_removals = {destination for destination, _ in remove_actions}
         workspace_paths = []
-        for name in SAFETY_HOOKS + RETIRED_HOOKS:
+        for name in ACTIVE_HOOKS + RETIRED_HOOKS:
             path = workspace_claude / "hooks" / "{}.sh".format(name)
             if not (path.exists() or path.is_symlink()) or path in scheduled_removals:
                 workspace_paths.append(path)
@@ -509,18 +490,14 @@ def install(
     existing_global = (
         json.loads(global_settings.read_text()) if global_settings.exists() else {}
     )
-    global_safety_paths = [
-        global_root / "hooks" / "{}.sh".format(name)
-        for name in SAFETY_HOOKS
-    ]
-    safety_paths = {
+    hook_paths = {
         name: global_root / "hooks" / "{}.sh".format(name)
-        for name in SAFETY_HOOKS
+        for name in ACTIVE_HOOKS
     }
     global_rendered = rendered_settings(
         existing_global,
-        global_safety_paths + managed_global_retired_paths,
-        safety_paths,
+        list(hook_paths.values()) + managed_global_retired_paths,
+        hook_paths,
         root / "scripts/harness/run_phase.py",
         remove_retired_agent_teams=True,
     )
