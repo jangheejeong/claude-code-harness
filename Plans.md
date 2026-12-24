@@ -310,7 +310,7 @@ Phase 5 가 **재리뷰가 다시 읽는 diff** 를 줄였다면, 여기는 같�
 
 ### Phase 7 — 포매터는 그 레포가 고른 것을 쓴다 (착수 2026-09-15)
 
-**측정이 먼저다.** `~/Projects/heum` 하위 파이썬 프로젝트 23개 중 포매터 설정이 있는 게 11개, 없는 게 12개다. 설정이 있는 11개 중 **8개가 black** 이고, 그 8개의 `line-length` 는 전부 **119~120** 이다. `ruff format` 의 기본값은 **88** 이고 ruff 는 `[tool.black]` 을 읽지 않는다.
+**측정이 먼저다.** `~/Projects/workspace` 하위 파이썬 프로젝트 23개 중 포매터 설정이 있는 게 11개, 없는 게 12개다. 설정이 있는 11개 중 **8개가 black** 이고, 그 8개의 `line-length` 는 전부 **119~120** 이다. `ruff format` 의 기본값은 **88** 이고 ruff 는 `[tool.black]` 을 읽지 않는다.
 
 `post-edit-lint.sh:57-62` 은 포매터를 **설치 여부로** 고른다:
 
@@ -322,7 +322,7 @@ fi
 
 ruff 가 깔려 있으면 무조건 ruff 다. 그래서 120자로 맞춰둔 8개 레포에서 파이썬 파일을 편집하면 **88자로 접힌다.** `CLAUDE.md` 의 "기존 코드 전체를 포맷팅하지 않는다 — 손댄 줄만 바뀌어야 리뷰가 가능하다" 와 충돌하고, 이 충돌은 Phase 1 리뷰가 이미 지적해 미결로 남겨둔 것이다.
 
-> **전역 설치와의 관계** — 이 Phase 는 전역화의 전제다. 지금 고치지 않고 `~/.claude/` 로 올리면 같은 어긋남이 heum 밖 레포까지 간다. 다만 **전역화 자체가 이 문제를 만든 건 아니다** — heum 안에서 이미 8개 프로젝트가 대상이다.
+> **전역 설치와의 관계** — 이 Phase 는 전역화의 전제다. 지금 고치지 않고 `~/.claude/` 로 올리면 같은 어긋남이 워크스페이스 밖 레포까지 간다. 다만 **전역화 자체가 이 문제를 만든 건 아니다** — 워크스페이스 안에서 이미 8개 프로젝트가 대상이다.
 
 - **Scope**: `post-edit-lint.sh` 의 포매터 선택을 프로젝트 선언 기준으로 바꾼다
 - **설계 결정**
@@ -352,7 +352,7 @@ ruff 가 깔려 있으면 무조건 ruff 다. 그래서 120자로 맞춰둔 8개
 
 ### Phase 8 — 하네스를 모든 폴더에서 쓴다 (착수 2026-09-15)
 
-지금 하네스는 `~/Projects/heum` 아래에서만 돈다. 그 폴더 루트의 `.claude/` 가 하위 레포 전부에 적용되는 구조이고, 그 밖 폴더에서는 아무 훅도 걸리지 않는다. 훅을 `~/.claude/` 로 올리면 전역이 된다 — user 레벨 훅은 이미 작동 중이다 (`~/.claude/settings.json` 에 `PreToolUse` 항목 1개).
+지금 하네스는 `~/Projects/workspace` 아래에서만 돈다. 그 폴더 루트의 `.claude/` 가 하위 레포 전부에 적용되는 구조이고, 그 밖 폴더에서는 아무 훅도 걸리지 않는다. 훅을 `~/.claude/` 로 올리면 전역이 된다 — user 레벨 훅은 이미 작동 중이다 (`~/.claude/settings.json` 에 `PreToolUse` 항목 1개).
 
 - **Scope**: `record-verdict.sh` 의 파서 경로 + `~/.claude/` 배치·등록
 - **측정 근거**
@@ -360,9 +360,9 @@ ruff 가 깔려 있으면 무조건 ruff 다. 그래서 120자로 맞춰둔 8개
   - **user 와 project 양쪽에 같은 훅이 등록되면 둘 다 발동한다.** 실측: 리뷰어 한 번에 `record-verdict.sh` 가 두 번 돌면 `attempt` 가 **1이 아니라 2** 증가한다. 예산 3회가 실질 1.5회가 되고 두 번째 BLOCK 에서 소진된다.
 - **설계 결정**
   - **D17. 파서 경로는 환경변수로 덮을 수 있게 한다.** `RUN_PHASE="${HARNESS_RUN_PHASE:-$(self_dir)/../../scripts/harness/run_phase.py}"`. 레포 안에서는 지금과 동일하게 동작하고, 전역 설치는 `~/.claude/settings.json` 의 `env` 에 절대경로를 넣어 해결한다. `~/scripts/` 를 만들거나 심링크를 거는 것보다 의도가 드러난다.
-  - **D18. 등록은 한 곳에만.** 전역 설치 후 `~/Projects/heum/.claude/settings.json` 의 훅 등록을 **뺀다.** 양쪽에 두면 카운터가 두 배로 오르고, 그건 이 하네스가 존재하는 이유인 예산을 조용히 반토막 낸다. 훅 *파일* 은 남겨도 무해하지만 등록은 하나여야 한다.
-  - **D19. `post-edit-lint.sh` 는 Phase 7 이 끝난 뒤에만 전역으로 간다.** 설치 여부로 포매터를 고르는 동안 전역화하면 그 어긋남이 heum 밖 레포까지 간다. Phase 7 이 전제다.
-- **Touched files**: `.claude/hooks/record-verdict.sh` (한 줄), `.claude/hooks/tests/run-tests.sh`, 그리고 레포 밖 설치 작업(`~/.claude/`, `~/Projects/heum/.claude/settings.json`)
+  - **D18. 등록은 한 곳에만.** 전역 설치 후 `~/Projects/workspace/.claude/settings.json` 의 훅 등록을 **뺀다.** 양쪽에 두면 카운터가 두 배로 오르고, 그건 이 하네스가 존재하는 이유인 예산을 조용히 반토막 낸다. 훅 *파일* 은 남겨도 무해하지만 등록은 하나여야 한다.
+  - **D19. `post-edit-lint.sh` 는 Phase 7 이 끝난 뒤에만 전역으로 간다.** 설치 여부로 포매터를 고르는 동안 전역화하면 그 어긋남이 워크스페이스 밖 레포까지 간다. Phase 7 이 전제다.
+- **Touched files**: `.claude/hooks/record-verdict.sh` (한 줄), `.claude/hooks/tests/run-tests.sh`, 그리고 레포 밖 설치 작업(`~/.claude/`, `~/Projects/workspace/.claude/settings.json`)
 - **Out of scope**: 다른 훅의 동작 변경, `update.sh` 의 전역 설치 지원(별건), 스킬·에이전트의 전역화(이미 `~/.claude/skills` 20개가 돌고 있으므로 별개 사안)
 - **Acceptance** (TDD-ready)
   - [ ] `HARNESS_RUN_PHASE` 가 설정돼 있으면 그 경로를 쓴다
@@ -372,7 +372,7 @@ ruff 가 깔려 있으면 무조건 ruff 다. 그래서 120자로 맞춰둔 8개
   - [ ] 407 케이스 회귀 0
   - 설치 검증 (수동, 레포 밖)
   - [ ] 하네스가 없는 폴더에서 평범한 대화 → `enforce-loop.sh` 가 exit 0, 상태 파일 생성 안 함
-  - [ ] `~/Projects/heum` 에서 리뷰어 1회 → `attempt` 가 **1만** 증가 (D18 이 지켜졌는지)
+  - [ ] `~/Projects/workspace` 에서 리뷰어 1회 → `attempt` 가 **1만** 증가 (D18 이 지켜졌는지)
 - **Risk**: D18 을 빠뜨리면 예산이 조용히 반토막 난다. 실측으로 확인했고, 증상은 "두 번째 BLOCK 에서 3/3 소진" 이라 원인을 찾기 어렵다. 설치 후 `attempt` 증가폭을 반드시 확인할 것.
 
 ### Phase 9 — 스킬도 파서를 찾을 수 있어야 한다 (착수 2026-09-15)
@@ -410,7 +410,7 @@ orchestrator/SKILL.md:46  python scripts/harness/run_phase.py --subproject ...
 
 - **Risk**: 스킬은 모델이 읽는 지시문이라 문장 하나가 동작을 바꾼다. 이 레포는 이미 그것으로 `BLOCK` 을 한 번 받았다 (Phase 6 의 `<verdict>` 태그). 좁게 고치고 문장을 늘리지 않는다.
 
-> **별건으로 남기는 것 — 전역 사본의 drift.** `~/.claude/skills/` 와 `~/Projects/heum/.claude/skills/` 에 같은 스킬이 두 벌 있다. 훅과 달리 스킬은 둘 다 실행되지 않고 프로젝트 것이 전역을 덮으므로 동작 문제는 없다. 다만 `update.sh` 는 heum 쪽만 갱신하므로 **heum 밖에서는 낡은 사본을 쓰게 된다.** 가장 싼 해법은 `update.sh` 실행 후 전역으로 복사하는 절차 한 줄이고, 제대로 된 해법은 `update.sh` 가 전역 설치를 지원하는 것이다. 후자는 별도 Phase.
+> **별건으로 남기는 것 — 전역 사본의 drift.** `~/.claude/skills/` 와 `~/Projects/workspace/.claude/skills/` 에 같은 스킬이 두 벌 있다. 훅과 달리 스킬은 둘 다 실행되지 않고 프로젝트 것이 전역을 덮으므로 동작 문제는 없다. 다만 `update.sh` 는 워크스페이스 쪽만 갱신하므로 **워크스페이스 밖에서는 낡은 사본을 쓰게 된다.** 가장 싼 해법은 `update.sh` 실행 후 전역으로 복사하는 절차 한 줄이고, 제대로 된 해법은 `update.sh` 가 전역 설치를 지원하는 것이다. 후자는 별도 Phase.
 
 ## Open questions (해결됨 — 2026-09-05)
 
@@ -452,8 +452,8 @@ orchestrator/SKILL.md:46  python scripts/harness/run_phase.py --subproject ...
 
 ### Phase 13. 설치·문서·검증
 
-- [x] 전역 정본 1벌을 설치하고 heum의 Git 이력과 정확히 일치하는 과거 중복본만 복구 가능한 백업 뒤 제거합니다.
-- [x] README, HARNESS, CLAUDE 예시와 실제 heum `CLAUDE.md`의 하네스 설명을 현재 동작과 맞춥니다.
+- [x] 전역 정본 1벌을 설치하고 워크스페이스의 Git 이력과 정확히 일치하는 과거 중복본만 복구 가능한 백업 뒤 제거합니다.
+- [x] README, HARNESS, CLAUDE 예시와 실제 워크스페이스 `CLAUDE.md`의 하네스 설명을 현재 동작과 맞춥니다.
 - [x] 구조·frontmatter·설치 멱등성·Hook 회귀·문서 계약 검사를 통과합니다.
 - [x] 실제 설치를 두 번 실행해 두 번째 변경이 0이고, 사용자 RTK 훅을 보존한 채 하네스 Hook에는 안전 훅 2개만 남는지 확인합니다.
 - [x] 독립 reviewer의 네 관점 검토를 통과한 뒤 기존 저장소의 새 브랜치에 커밋·푸시하고, 별도 승인에 따라 개인 저장소 `main`에 병합합니다.

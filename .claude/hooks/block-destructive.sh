@@ -12,9 +12,19 @@ INPUT=$(cat)
 # --- JSON extraction: jq -> python3 -> loud-warn fail-open ---
 # Fail-open is deliberate: bricking every Bash call on a host without jq AND
 # python3 is worse than losing the guard. But never fail open silently.
+if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
+  echo "[block-destructive] WARNING: jq and python3 both missing — destructive-command guard is DISABLED" >&2
+  exit 0
+fi
+# Fast path: skip JSON parsing subprocesses when no guarded keyword (followed by whitespace/escape) or JSON unicode escape appears.
+case "$INPUT" in
+  *\\u*|*\\U*|*rm[[:space:]\\]*|*git[[:space:]\\]*|*dd[[:space:]\\]*) ;;
+  *) exit 0 ;;
+esac
+
 if command -v jq >/dev/null 2>&1; then
   CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""' 2>/dev/null) || CMD=""
-elif command -v python3 >/dev/null 2>&1; then
+else
   CMD=$(printf '%s' "$INPUT" | python3 -c '
 import json, sys
 try:
@@ -22,9 +32,6 @@ try:
 except Exception:
     pass
 ' 2>/dev/null) || CMD=""
-else
-  echo "[block-destructive] WARNING: jq and python3 both missing — destructive-command guard is DISABLED" >&2
-  exit 0
 fi
 [ -z "$CMD" ] && exit 0
 

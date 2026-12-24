@@ -79,25 +79,53 @@ def known_file(
     return digest(path) in allowed
 
 
+def _is_bytecode_cache(rel_parts: Tuple[str, ...]) -> bool:
+    return "__pycache__" in rel_parts or (
+        bool(rel_parts) and rel_parts[-1].endswith((".pyc", ".pyo"))
+    )
+
+
+def _skill_tree_files(directory: Path) -> Optional[List[str]]:
+    if not directory.is_dir() or directory.is_symlink():
+        return None
+    files: List[str] = []
+    for entry in directory.rglob("*"):
+        if entry.is_symlink():
+            return None
+        rel_parts = entry.relative_to(directory).parts
+        if _is_bytecode_cache(rel_parts):
+            continue
+        if entry.is_dir():
+            has_non_cache_child = any(
+                not _is_bytecode_cache(child.relative_to(directory).parts)
+                for child in entry.rglob("*")
+            )
+            if not has_non_cache_child:
+                return None
+            continue
+        if not entry.is_file():
+            return None
+        files.append("/".join(rel_parts))
+    return sorted(files)
+
+
 def known_skill_dir(
     path: Path,
     name: str,
     source: Path,
     manifest: Dict[str, List[str]],
 ) -> bool:
-    if not path.is_dir() or path.is_symlink():
+    installed_files = _skill_tree_files(path)
+    source_files = _skill_tree_files(source)
+    if installed_files is None or source_files is None:
         return False
-    children = list(path.iterdir())
-    skill_file = path / "SKILL.md"
-    return (
-        children == [skill_file]
-        and known_file(
-            skill_file,
-            "skills/{}/SKILL.md".format(name),
-            source / "SKILL.md",
-            manifest,
-        )
-    )
+    if "SKILL.md" not in source_files or installed_files != source_files:
+        return False
+    for rel in installed_files:
+        manifest_key = "skills/{}/{}".format(name, rel)
+        if not known_file(path / rel, manifest_key, source / rel, manifest):
+            return False
+    return True
 
 
 def managed_destination(

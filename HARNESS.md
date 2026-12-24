@@ -26,7 +26,7 @@ planner가 코드와 요구사항을 읽고 `Plans.md`에 작은 Phase와 검증
 
 ### `/work`
 
-coder가 승인된 Phase 하나만 구현하고 관련 테스트를 실행합니다. 테스트가 통과하면 같은 coder가 이번 Phase에서 바뀐 코드에 한해 `refactoring-patterns`로 한 번 정리합니다. 사소한 diff와 리뷰 수정 회차에는 건너뜁니다. 로그가 길거나 별도의 검증 관점이 필요한 경우에만 tester를 호출합니다. coder와 tester는 커밋이나 푸시를 하지 않습니다.
+coder가 승인된 Phase 하나만 구현하고 관련 테스트를 실행합니다. 테스트가 통과하면 같은 coder가 이번 Phase에서 바뀐 코드에 한해 리팩터링 패스(`refactoring-patterns`가 설치돼 있으면 활용하고, 없으면 SLAP·내려가기 규칙으로 직접 정리)를 한 번 수행합니다. 사소한 diff와 리뷰 수정 회차에는 건너뜁니다. 로그가 길거나 별도의 검증 관점이 필요한 경우에만 tester를 호출합니다. coder와 tester는 커밋이나 푸시를 하지 않습니다.
 
 ### `/review`
 
@@ -83,7 +83,7 @@ Stop 훅으로 정상 종료를 막거나 오케스트레이터를 다시 실행
 
 - `block-destructive.sh`: 광범위한 삭제와 강제 Git 작업을 차단합니다.
 - `protect-secrets.sh`: `.env`, 개인키, credentials 같은 비밀 파일 쓰기를 차단합니다.
-- `require-pr-explain.sh`: 같은 세션에서 `pr-explain` 스킬을 실행하지 않았으면 `gh pr create`/`gh pr new`와 본문을 바꾸는 `gh pr edit`를 차단합니다. `gh api`로 본문을 바꾸는 경우는 보지 않습니다.
+- `require-pr-explain.sh`: 같은 세션에서 `pr-explain`(플러그인 설치 시 `code-harness:pr-explain`) 스킬을 실행하지 않았으면 `gh pr create`/`gh pr new`와 본문을 바꾸는 `gh pr edit`를 차단합니다. `gh api`로 본문을 바꾸는 경우는 보지 않습니다.
 
 알림 훅 `remind-pr-wait.sh` 는 설치기가 `PostToolUse`(Bash)와 `SessionStart`(resume)에 등록합니다. `git push`·`gh pr create` 뒤와 세션 재개 때 `/pr-wait` 감시를 띄우라는 안내만 넣고, GitHub 를 부르거나 작업을 차단하지 않으며 감시를 직접 띄우지도 않습니다.
 
@@ -96,7 +96,7 @@ Stop 훅으로 정상 종료를 막거나 오케스트레이터를 다시 실행
 정본 저장소에서 설치기를 실행합니다.
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
+python3 scripts/install.py --workspace /path/to/your/workspace
 ```
 
 설치기는 전역 에이전트·스킬·훅을 이 저장소의 심볼릭 링크로 맞춥니다. 해시가 확인된 과거 복제본과 루프 상태만 백업 후 제거하고, 사용자 파일이나 프로젝트 전용 스킬은 건드리지 않습니다. workspace 로컬 설정에서는 퇴역한 하네스 훅과 공유 설정의 완전 중복 훅만 제거하고 권한·MCP·사용자 훅은 보존합니다.
@@ -106,10 +106,16 @@ python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
 실행 전에 변경 범위를 보려면 다음 명령을 사용합니다.
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum --dry-run
+python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
 
 백업은 설치기가 출력한 디렉터리에 남으므로 문제가 있으면 원본을 확인해 복구할 수 있습니다.
+
+레거시 정리가 필요 없는 새 환경에서는 네이티브 플러그인으로 설치할 수도 있습니다. 훅 중복 실행을 막기 위해 `install.py`와 플러그인 설치 중 하나만 사용하며, 플러그인으로만 설치한 경우 스킬은 `/code-harness:plan`, `/code-harness:review`처럼 `/code-harness:<skill>` 네임스페이스로 호출합니다.
+
+```bash
+claude plugin marketplace add jangheejeong/claude-code-harness && claude plugin install code-harness@jangheejeong-harness
+```
 
 ---
 

@@ -49,7 +49,7 @@ Claude Code의 기본 동작을 덮어쓰지 않고, 계획·구현·리뷰·릴
 ```bash
 git clone https://github.com/jangheejeong/claude-code-harness.git
 cd claude-code-harness
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
+python3 scripts/install.py --workspace /path/to/your/workspace
 ```
 
 설치기는 다음 원칙을 지킵니다.
@@ -64,8 +64,10 @@ python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum
 변경 내용을 먼저 확인하려면 `--dry-run`을 사용하세요.
 
 ```bash
-python3 scripts/install.py --workspace /Users/jangheejeong/Projects/heum --dry-run
+python3 scripts/install.py --workspace /path/to/your/workspace --dry-run
 ```
+
+레거시 정리가 필요 없는 새 환경에서는 네이티브 플러그인으로 설치할 수도 있습니다(훅 중복 실행 방지를 위해 `install.py`와 둘 중 하나만 사용하며, 플러그인 설치 시 스킬은 `/code-harness:plan`처럼 `/code-harness:<skill>` 네임스페이스로 호출합니다): `claude plugin marketplace add jangheejeong/claude-code-harness && claude plugin install code-harness@jangheejeong-harness`
 
 ## 검증
 
