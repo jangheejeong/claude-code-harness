@@ -175,20 +175,29 @@ class ContractTests(unittest.TestCase):
         )
         self.assertEqual(discovered_skills, sorted(SKILLS))
 
-        hook_commands = [
-            handler["command"]
-            for entry in plugin["hooks"]["PreToolUse"]
+        registrations = [
+            (event, entry["matcher"], handler["command"])
+            for event, entries in plugin["hooks"].items()
+            for entry in entries
             for handler in entry["hooks"]
         ]
+        command = '"${{CLAUDE_PLUGIN_ROOT}}"/.claude/hooks/{}.sh'.format
         self.assertEqual(
-            hook_commands,
+            registrations,
             [
-                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/block-destructive.sh',
-                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/protect-secrets.sh',
-                '"${CLAUDE_PLUGIN_ROOT}"/.claude/hooks/require-pr-explain.sh',
+                ("PreToolUse", "Bash", command("block-destructive")),
+                ("PreToolUse", "Edit|Write", command("protect-secrets")),
+                ("PreToolUse", "Bash", command("require-pr-explain")),
+                ("PostToolUse", "Bash", command("remind-pr-wait")),
+                ("SessionStart", "resume", command("remind-pr-wait")),
             ],
         )
-        for hook_name in ("block-destructive", "protect-secrets", "require-pr-explain"):
+        for hook_name in (
+            "block-destructive",
+            "protect-secrets",
+            "require-pr-explain",
+            "remind-pr-wait",
+        ):
             hook_file = ROOT / ".claude/hooks/{}.sh".format(hook_name)
             self.assertTrue(hook_file.is_file())
             self.assertTrue(os.access(str(hook_file), os.X_OK))

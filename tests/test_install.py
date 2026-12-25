@@ -2,6 +2,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import shlex
 import shutil
 import tempfile
@@ -57,7 +58,7 @@ class InstallTests(unittest.TestCase):
         first_settings = settings_path.read_bytes()
         second = self.install(workspace=False)
 
-        self.assertEqual(first["links_updated"], 19)
+        self.assertEqual(first["links_updated"], 20)
         self.assertEqual(second["links_updated"], 0)
         self.assertEqual(second["settings_updated"], 0)
         self.assertEqual(first_settings, settings_path.read_bytes())
@@ -74,6 +75,37 @@ class InstallTests(unittest.TestCase):
             (self.global_root / "skills/review").resolve(),
             ROOT / ".claude/skills/review",
         )
+
+    def test_pr_wait_reminder_is_registered_once_beside_other_hooks(self):
+        self.global_root.mkdir(parents=True)
+        other_tool = {
+            "matcher": "*",
+            "hooks": [{"type": "command", "command": "other-tool-hook"}],
+        }
+        settings_path = self.global_root / "settings.json"
+        settings_path.write_text(
+            json.dumps(
+                {"hooks": {"PostToolUse": [other_tool], "SessionStart": [other_tool]}}
+            )
+        )
+
+        self.install(workspace=False)
+        second = self.install(workspace=False)
+
+        hooks = json.loads(settings_path.read_text())["hooks"]
+        reminder = self.global_root / "hooks/remind-pr-wait.sh"
+        handler = {"type": "command", "command": shlex.join([str(reminder)])}
+        self.assertEqual(second["settings_updated"], 0)
+        self.assertEqual(
+            hooks["PostToolUse"],
+            [other_tool, {"matcher": "Bash", "hooks": [handler]}],
+        )
+        self.assertEqual(
+            hooks["SessionStart"],
+            [other_tool, {"matcher": "resume", "hooks": [handler]}],
+        )
+        self.assertEqual(reminder.resolve(), ROOT / ".claude/hooks/remind-pr-wait.sh")
+        self.assertTrue(os.access(str(reminder), os.X_OK))
 
     def test_non_harness_agent_teams_value_is_preserved(self):
         self.global_root.mkdir(parents=True)
@@ -289,7 +321,7 @@ class InstallTests(unittest.TestCase):
         )
         with mock.patch.object(module, "load_manifest", return_value=legacy_manifest):
             result = module.install(ROOT, self.global_root)
-        self.assertEqual(result["links_updated"], 19)
+        self.assertEqual(result["links_updated"], 20)
         self.assertEqual(len(result["backups"]), 1)
         self.assertEqual(
             (self.global_root / "skills/pr-wait").resolve(),
@@ -437,7 +469,7 @@ class InstallTests(unittest.TestCase):
         )
 
         self.assertTrue(result["dry_run"])
-        self.assertEqual(result["links_updated"], 19)
+        self.assertEqual(result["links_updated"], 20)
         self.assertEqual(result["settings_updated"], 1)
         self.assertEqual(result["backups"], [])
         self.assertEqual(settings.read_text(), original)

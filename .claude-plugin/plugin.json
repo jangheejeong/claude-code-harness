@@ -1,8 +1,8 @@
 {
   "name": "code-harness",
   "displayName": "Code Harness",
-  "version": "2.2.0",
-  "description": "Plan -> Work -> Review -> Release harness with six specialized subagents, ten skills, and three safety hooks.",
+  "version": "2.3.0",
+  "description": "Plan -> Work -> Review -> Release harness with six specialized subagents, ten skills, three safety hooks, and one reminder hook.",
   "author": {
     "name": "jangheejeong",
     "url": "https://github.com/jangheejeong"
@@ -56,6 +56,28 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/.claude/hooks/require-pr-explain.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/.claude/hooks/remind-pr-wait.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/.claude/hooks/remind-pr-wait.sh"
           }
         ]
       }
